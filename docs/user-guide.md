@@ -1,0 +1,532 @@
+# DEGexplorer user guide
+
+This guide covers every tab, file format and setting. If you haven't installed the app yet, start with the [README](../README.md).
+
+## Contents
+
+- [How the app is laid out](#how-the-app-is-laid-out)
+- [Loading your data](#loading-your-data)
+- [Running a differential expression analysis](#running-a-differential-expression-analysis)
+- [Transcript expression (DTE)](#transcript-expression-dte)
+- [Transcript usage (DTU)](#transcript-usage-dtu)
+- [Quality control](#quality-control)
+- [Saving and repeating an analysis](#saving-and-repeating-an-analysis)
+- [Plots](#plots)
+- [Gene explorer](#gene-explorer)
+- [Enrichment](#enrichment)
+- [Enrichment gallery](#enrichment-gallery)
+- [Gene intelligence](#gene-intelligence)
+- [Organisms](#organisms)
+- [Normalisation](#normalisation)
+- [Exporting figures](#exporting-figures)
+- [Optional packages](#optional-packages)
+- [What to cite](#what-to-cite)
+- [Repository layout](#repository-layout)
+
+## How the app is laid out
+
+The sidebar on the left holds the significance cutoffs (adjusted p-value, fold change and minimum mean expression) and the organism. These apply to every tab. Below them are the settings for the tab you're on.
+
+There are two ways in. The **Data** tab loads results you already have. The **Analysis** tab runs the differential expression for you and passes the results to the other tabs.
+
+## Loading your data
+
+### Files the app can use
+
+On the Data tab, only the first file is required. The others switch on more features.
+
+| File | What it's for | nf-core example |
+|---|---|---|
+| Differential expression results | everything | `*.deseq2.results.tsv`, `*.limma.results.tsv` |
+| Raw or expected counts, genes × samples | scatter, PCA, all-genes heatmap, gene explorer, normalised matrices | `rsem.merged.gene_counts.tsv` |
+| Gene lengths, genes × samples or one column | TPM and FPKM | `rsem.merged.gene_lengths.tsv` |
+| A matrix you have already normalised | using your own VST or rlog values | `all.vst.tsv` |
+| Sample sheet (CSV or TSV) | grouping the samples in every plot | `sample,condition,donor` |
+| Gene annotation | adding gene symbols when the results have none | `*.gtf.gz`, `*.limma.annotated.tsv` |
+| Unfiltered results | the enrichment background, when your results table is already filtered | `*.limma.results.tsv` |
+
+Uploads can be up to 2 GB. Gzipped files work and load much faster.
+
+### Column names
+
+The app recognises the usual column names, so DESeq2, limma and edgeR tables load without editing. It ignores capitals, dots and underscores: `adj.P.Val`, `adj_p_val` and `AdjPVal` are all read as the same column.
+
+| Column | Names it recognises |
+|---|---|
+| gene id | `gene_id`, `GeneID`, `ensembl`, `id`, `row`, or any column of `ENSG…` accessions |
+| fold change | `log2FoldChange`, `logFC`, `log2FC`, `lfc`, `coefficient` |
+| mean expression | `baseMean`, `AveExpr`, `logCPM`, `meanExpression` |
+| p-value | `pvalue`, `P.Value`, `PValue`, `pval` |
+| adjusted p-value | `padj`, `adj.P.Val`, `FDR`, `qvalue` |
+| gene symbol | `gene_name`, `symbol`, `SYMBOL`, `hgnc_symbol` |
+
+If it picks the wrong one, open **Column mapping** and choose the columns yourself. Other columns, such as limma's `t` and `B` or DESeq2's `lfcSE` and `stat`, are kept and appear in the tables you export.
+
+The app makes two changes to the numbers when it has to, and shows a note each time:
+
+- `AveExpr` from limma and `logCPM` from edgeR are on a log scale. They are converted back to a linear scale for the MA plot.
+- If there is no adjusted p-value column, the app calculates Benjamini-Hochberg adjusted p-values from the raw ones.
+
+### nf-core/differentialabundance output
+
+For each contrast and method, the pipeline writes three versions of the results. All of them load. The table shows the limma names; the DESeq2 files follow the same pattern.
+
+| File | What it contains | What to do |
+|---|---|---|
+| `*.limma.annotated.tsv` | every gene, with annotation and symbols | Use this one if you have it. Nothing else is needed. |
+| `*.limma.results.tsv` | every gene, statistics only | Add the annotated file or a GTF to get gene symbols. |
+| `*.limma.results_filtered.tsv` | only the genes that passed the pipeline's cutoff | Add `*.limma.results.tsv` as **Unfiltered results**, so that enrichment has a proper background. |
+
+The background matters. Without it, a filtered table would be compared with itself, and the enrichment result would mean nothing. The app warns you if you try.
+
+### Sample sheet
+
+```csv
+sample,condition,donor
+D1_mock,mock,D1
+D1_stim,stim,D1
+```
+
+The first column has to match the column names of the count matrix. The app looks for a grouping column called `condition`, `group`, `treatment`, `genotype` or similar. Any other columns, such as `donor`, `batch` or `sex`, can be used to colour the PCA and annotate the heatmap.
+
+You don't have to upload one. Without a sample sheet, the app builds a table from the column names of your matrix, and you fill it in on screen. You can edit cells, set a value for several rows at once, add variables, or split the sample names into columns. The `condition` column sets the groups for the scatter, PCA and heatmap tabs.
+
+The merged count file from nf-core/rnaseq contains every sample in the run. Under **Samples to keep**, tick only the ones in your comparison before you press **Load uploaded files**.
+
+### Gene symbols from a GTF
+
+You can upload the same `.gtf` or `.gtf.gz` your aligner used, or let the app download one. It reads the gene id, symbol, biotype and position, and adds them to your results. Symbols that are already there are never overwritten.
+
+- GTF and GFF3 both work, gzipped or not. A two-column table of ids and symbols works too.
+- If the file has no `gene` records, as with a StringTie assembly, the app uses the `transcript` records.
+- Version suffixes are handled. `ENSG00000223972.5` in a GENCODE file matches `ENSG00000223972` in your table.
+
+**Download a GTF** fetches one from Ensembl (any species) or GENCODE (human and mouse). You can take the current release or name one, for example Ensembl `115` or GENCODE `48` or `M37`. If you know which release your counts were made with, use that one. A human GTF is 125 to 140 MB, so the first download can take several minutes. After that, the app uses its saved copy, which is in the folder given by `tools::R_user_dir("DEGexplorer", "cache")`.
+
+A GTF also gives gene lengths for TPM and FPKM: the total length of each gene's exons with overlaps counted once, which is the length featureCounts reports. If you supply a gene lengths file, the app uses that instead.
+
+### The bundled example
+
+The Data tab has a menu with the example in four layouts: annotated DESeq2 results, and limma results in the three nf-core versions described above. Use it to see how each kind of file behaves.
+
+## Running a differential expression analysis
+
+The Analysis tab goes from a count matrix to results in four steps.
+
+1. Upload raw counts, genes in rows and samples in columns. The sample names come from the column headers. Add a GTF or an id-to-symbol table if you want gene symbols. **Use the bundled example** loads the demo counts and their design.
+2. Describe the samples. Untick any sample you want to leave out. Add factors such as condition, donor or batch, or numeric covariates.
+3. Set up the model. Choose the main variable and any covariates. The app shows the model formula, for example `~ donor + condition`. Add comparisons one at a time, or compare every level with a reference.
+4. Choose the method and its options in the sidebar, then press **Run analysis**.
+
+Before it runs, the app checks the design. It reports missing values, covariates that can't be separated from the main variable, factors with one level, and comparisons with no samples. It also shows how many genes will pass the filter.
+
+The first comparison opens in the other tabs. To switch, choose another one and press **Explore this comparison**.
+
+### The four methods
+
+| Method | Test | Main options | Matrix used for PCA and heatmaps |
+|---|---|---|---|
+| DESeq2 | negative binomial GLM; Wald or likelihood-ratio test | dispersion fit, alpha, fold-change threshold, independent filtering, Cook's cutoff, shrinkage | VST or rlog |
+| limma-voom | linear model with voom weights, moderated t | normalisation, sample quality weights, eBayes trend and robust, random block, fold-change threshold (TREAT) | voom log2-CPM |
+| edgeR | quasi-likelihood F-test, or likelihood-ratio test | normalisation, robust dispersions, fold-change threshold (`glmTreat`) | log2-CPM (TMM) |
+| EBSeq | empirical Bayes, posterior probabilities | EM iterations | log2 median-normalised counts |
+
+Low counts are filtered the same way for all of them. You set a minimum count or CPM, and how many samples must reach it: the size of the smallest group, a fixed number, or a proportion.
+
+DESeq2, limma and edgeR fit one model to all the samples you included and test every comparison against it. The results use the same column names whichever method you choose (`log2FoldChange`, `pvalue`, `padj`), plus the method's own columns.
+
+On the bundled example with the model `~ donor + condition`, the four methods agree closely on the strong interferon genes. IFIT1 has a log2 fold change of about 5 in all of them.
+
+### DESeq2 options
+
+The likelihood-ratio test compares the full model with one that leaves out the main variable. The p-value asks whether the variable has any effect at all, so it's the same for every comparison. The fold changes still belong to each comparison.
+
+Fold-change shrinkage is available with ashr, apeglm or normal. Genes with few counts often have large, unreliable fold changes. Shrinkage pulls these towards zero, which helps with ranking and plotting. The p-values don't change, and the original estimates are kept in `log2FoldChange_mle` and `lfcSE_mle`.
+
+With apeglm, swapping the two groups doesn't give exactly the opposite result for genes with low counts. This is how apeglm works. If you need symmetric results, use ashr or normal.
+
+Gene-length offsets work in DESeq2 and edgeR. If you load lengths measured per sample, such as `rsem.merged.gene_lengths.tsv` or Salmon's effective lengths, the model accounts for them in the same way as tximport. A single length per gene cancels out of every comparison, so the app leaves it out and tells you.
+
+### Recommended settings
+
+**Use recommended settings** sets up DESeq2 like this:
+
+- keep a gene if it has at least 10 counts in at least one sample
+- use the Wald test
+- shrink fold changes with ashr
+- use gene-length offsets, if per-sample lengths are loaded
+
+The DESeq2 table in the bundled example was made with these settings.
+
+### Paired designs and blocking
+
+For paired samples, such as treated and untreated cells from the same donor, add the donor as a covariate. With only a few donors, this is usually the better choice.
+
+limma can also treat the block as a random effect. Tick the donor as a covariate, then choose it under **Random block**. The app takes it out of the fixed part of the model and reports the correlation within blocks. This answers a slightly different question and usually finds fewer genes.
+
+### Reading EBSeq results
+
+EBSeq reports the probability that a gene is differentially expressed (PPDE) instead of a p-value. So that the other tabs can use the results, `pvalue` and `padj` are both filled with 1 − PPDE. A cutoff of 0.05 therefore keeps genes with a PPDE of at least 0.95, which corresponds to a Bayesian false discovery rate of 5%.
+
+EBSeq compares two groups at a time and can't use covariates.
+
+## Transcript expression (DTE)
+
+Set **Analysis** to *Transcript expression (DTE)* to test each transcript for a change in abundance. The app switches to this by itself when your ids look like transcripts. Designs, comparisons, quality control and downloads work as they do for genes.
+
+### Input
+
+The best input is the output folder of your quantification tool, with one folder per sample: Salmon (`quant.sf`), kallisto (`abundance.tsv`) or RSEM (`*.isoforms.results`). Type the path to the folder, or upload it as a `.zip`.
+
+From these files the app reads the counts and the effective length of each transcript in each sample. If you ran the quantification with resampling, it also reads how uncertain each transcript's count is. The options are `--numGibbsSamples 50` or `--numBootstraps` in Salmon and `-b` in kallisto. edgeR and limma work best with this information.
+
+You can also upload a merged table such as `salmon.merged.transcript_counts.tsv`. Use the estimated counts, not TPM or scaled counts.
+
+The app has to know which gene each transcript belongs to. It takes this from the `gene_id` column of your counts, a GTF, or a two-column `tx2gene` table. Long GENCODE ids (`ENST…|ENSG…|…`) are split automatically.
+
+### How each method is set up
+
+| Method | What the app does | Reference |
+|---|---|---|
+| DESeq2 | Uses the estimated counts, with each sample's effective transcript lengths as offsets. Tick **Gene-length offsets**. | Soneson, Love & Robinson 2015; Love, Soneson & Patro 2018 |
+| edgeR | Divides the counts by their quantification uncertainty, then filters, normalises with TMM and runs the quasi-likelihood F-test. | Baldoni et al. 2024 |
+| limma-voom | Uses the same divided counts, then voom. | Baldoni et al. 2024 |
+| EBSeq | Groups the transcripts by how uncertain they are and gives each group its own variance. | Leng et al. 2013 |
+
+For EBSeq, *Isoforms per gene* groups transcripts by whether their gene has one, two, or three or more isoforms. *From a file* reads the output of `rsem-generate-ngvector`, which suits de novo transcriptomes.
+
+### Stage-wise testing
+
+A gene can have many transcripts, and their p-values are related. Stage-wise testing (stageR) handles this in two steps. It first finds the genes with any evidence of change, then tests the transcripts inside those genes only.
+
+It adds two columns, `stageR_gene_padj` and `stageR_tx_padj`. Call a transcript significant when both are at or below your cutoff. EBSeq doesn't give p-values, so stage-wise testing isn't available for it.
+
+### Results
+
+The tables give the transcript id, parent gene, gene name, transcript name and biotype. In the plots, transcripts are labelled by name, for example `IFIT1-201`. In enrichment, each gene is counted once, however many of its transcripts changed.
+
+Transcript results made elsewhere can be loaded on the Data tab too.
+
+## Transcript usage (DTU)
+
+DTE asks whether a transcript went up or down. DTU asks whether its share of the gene's output changed. A gene can keep the same total expression and still switch from one transcript to another, and only DTU will show that.
+
+Set **Analysis** to *Transcript usage (DTU)*. The input is the same as for DTE, and the transcript-to-gene map is required.
+
+### The five methods
+
+| Method | Counts used | Filter | Test | Gene-level result | Reference |
+|---|---|---|---|---|---|
+| edgeR diffSplice (recommended) | divided | `filterByExpr` | quasi-likelihood model, `diffSplice` | Simes or F-test | Baldoni et al. 2025 |
+| limma diffSplice | divided | `filterByExpr` | `voomLmFit`, `diffSplice` | Simes or F-test | Baldoni et al. 2025 |
+| DEXSeq | scaledTPM | DRIMSeq `dmFilter` | `~sample + exon + condition:exon` against `~sample + exon` | per-gene q-value | Love, Soneson & Patro 2018 |
+| DRIMSeq | scaledTPM | DRIMSeq `dmFilter` | Dirichlet-multinomial model | likelihood-ratio test | Nowicka & Robinson 2016; Love et al. 2018 |
+| satuRn | scaledTPM | `filterByExpr` | quasi-binomial model, empirical p-values | per-gene q-value | Gilis et al. 2022 |
+
+edgeR uses its newer `diffSplice` function from version 4.6, and `diffSpliceDGE` before that. DEXSeq and DRIMSeq fit each comparison on its own two groups. Covariates go into both DEXSeq models as `covariate:exon` terms.
+
+### Which one should I use?
+
+Use edgeR diffSplice unless you have a reason not to. In the benchmarks of Baldoni et al. (2025), only the edgeR and limma methods controlled the false discovery rate in every scenario, and edgeR with Simes p-values found the most true changes. DRIMSeq gave too many false positives, and so did DEXSeq with three samples per group. satuRn was cautious with fewer than about ten samples per group.
+
+### Count types
+
+- *Divided counts* are the estimated counts divided by how uncertain the assignment of reads to each transcript is. They need Salmon or kallisto resamples.
+- *scaledTPM* rescales the abundances to each sample's library size, which removes the effect of transcript length differing between samples. It needs effective lengths, which are read from the quantification folders.
+- *dtuScaledTPM* does the same with the median transcript length of the gene.
+
+The app chooses the recommended type for each method. If your data don't allow it, the app uses another type and says so in the run notes.
+
+### Filtering
+
+The DRIMSeq filter follows Love et al. (2018). A gene needs 10 counts in every sample. A transcript needs 10 counts, and 10% of its gene's expression, in at least as many samples as the smallest group has. You can change all three numbers, or use edgeR's `filterByExpr`.
+
+### Results
+
+There is one row per transcript, for genes with more than one transcript.
+
+| Column | Meaning |
+|---|---|
+| `log2FoldChange` | change in the transcript's usage (see below) |
+| `pvalue`, `padj` | result for the transcript |
+| `gene_pvalue`, `gene_padj` | result for the gene |
+| `prop_reference`, `prop_target` | the transcript's mean share of its gene in each group |
+| `delta_prop` | the difference between the two shares |
+| `stageR_gene_padj`, `stageR_tx_padj` | stage-wise results, if switched on |
+
+Each method defines the change in usage differently, so don't compare `log2FoldChange` between methods. In edgeR diffSplice it is the transcript's log2 fold change minus the mean of the gene's other transcripts. In limma it is relative to the mean of all the gene's transcripts. DEXSeq gives an exon-usage fold change, satuRn a log-odds ratio converted to log2, and DRIMSeq the ratio of the fitted shares. For a number you can read directly, look at `delta_prop`.
+
+Below the table, the **transcript usage plot** shows each sample's share for every transcript of a gene, with the group means. Significant transcripts are marked with a star.
+
+## Quality control
+
+After a run, section 5 of the Analysis tab shows six figures. Each has a short note on what to look for.
+
+- Library sizes, with the number of genes detected. A sample far below the others deserves a second look.
+- Count distributions before and after normalisation.
+- PCA, coloured and shaped by any variable.
+- Distances between samples, drawn as a heatmap.
+- The method's variance model: DESeq2 dispersions, the voom trend, edgeR's biological coefficient of variation or, for transcript usage, the model of the DTU method.
+- P-value histograms for each comparison. EBSeq shows the distribution of PPDE instead.
+
+Below the figures is a table with each sample's library size, genes detected and size factor, plus the voom quality weight if you asked for sample weights.
+
+## Saving and repeating an analysis
+
+You can save the design as two CSV files, one for the samples and one for the comparisons. Load them back into the Analysis tab to carry on later.
+
+The run record lists the samples, model, filter, settings, number of significant genes and package versions. You can use it when you write your methods section.
+
+The R script repeats the run with DESeq2, limma, edgeR, EBSeq or the DTU packages. It doesn't need DEGexplorer.
+
+**Everything (zip)** contains the results of every comparison, the normalised matrices, the quality control figures, the counts and design, the run record and the script. To repeat the analysis, unzip it and run this inside the folder:
+
+```sh
+Rscript reproduce.R
+```
+
+It writes the results to `reproduced/`. They match the app's results to floating-point precision, and the test suite checks this for every method.
+
+## Plots
+
+| Tab | What it shows |
+|---|---|
+| Volcano | log2 fold change against −log10 adjusted p-value |
+| MA | log2 fold change against mean expression |
+| Scatter | mean expression in one group against the other, in any normalisation |
+| PCA | samples on any two components, and a scree plot of the variance explained |
+| Heatmap | the top genes, all significant genes, all genes, your own list, or the genes in a pathway |
+
+### Choosing which genes to label
+
+In the volcano, MA and scatter plots you can label the top genes by significance or fold change, all significant genes, only the up- or down-regulated ones, genes you search for, a list you paste, or the genes in an enriched pathway. Pasted lists can contain symbols or Ensembl ids, and the app tells you which ones it couldn't find.
+
+### Changing how a plot looks
+
+**Fonts, points & labels** sets the size of the text, gene labels and points. **Titles & axis labels** replaces the text. If you leave a field blank, the default is used.
+
+### Heatmap tips
+
+- To keep the controls on the left, choose the reference group and leave **Cluster samples** off. With clustering on, the dendrogram decides the order.
+- *ALL genes in the matrix* includes genes that didn't change. To keep the app responsive, it draws only the most variable genes, up to a limit you can set.
+- Row names are hidden when there are more than 120 rows.
+
+### Downloading gene lists
+
+The Volcano tab downloads the significant genes, all genes, or an Excel workbook with separate sheets for all, significant, up- and down-regulated genes and the cutoffs you used.
+
+## Gene explorer
+
+This tab shows any gene in the count matrix, whether or not it changed.
+
+Search by symbol or Ensembl id and plot up to 12 genes at once. You can show one bar per sample, or the group mean and standard error with the samples as points. Each panel gives the fold change, adjusted p-value and status.
+
+The table below lists every gene with its statistics, its status, the mean of each group and the value in each sample. Genes marked *Not tested* were removed by filtering or are missing from the results. Click a row to plot that gene. The rows you see can be downloaded as CSV or Excel.
+
+**Open in Gene intelligence** sends the selected genes to that tab.
+
+## Enrichment
+
+This tab tests your significant genes against GO, KEGG and five MSigDB collections: Hallmark, Reactome, WikiPathways, ImmuneSigDB and transcription factor targets. You can test up- and down-regulated genes together or separately. The results can be drawn as a dot plot, bar plot, gene-concept network, enrichment map or gene-term heatmap.
+
+### Two versions of GO
+
+GO is updated often, and the version you use can change your results, so the app offers two:
+
+- *GO (organism OrgDb)* uses the version inside the Bioconductor annotation package. It works for every supported organism.
+- *GO release* uses one official Gene Ontology release, bundled with the app. Its date is in the menu. It is for human data only and matches genes by symbol.
+
+To update the bundled release, download `go-basic.obo` and the human annotation file from `current.geneontology.org`, then run:
+
+```sh
+python3 data-raw/build_go_table.py go-basic.obo HUMAN-uniprot.gaf.gz /tmp/go_tables --app-dir data/go_release
+```
+
+### Results table
+
+Each term lists its genes as symbols and as Ensembl ids, and for KEGG as Entrez ids too. Only the first three genes are shown. Click **+N more** to see the rest. Downloads always contain the full lists.
+
+## Enrichment gallery
+
+The gallery takes GO and KEGG results together and draws them as finished figures. It starts empty, and you can fill it in two ways:
+
+- **Import my enrichment tables** reads `.xlsx`, `.csv` or `.tsv` files. clusterProfiler tables are read as they are, and DAVID and g:Profiler exports are recognised.
+- **Run GO + KEGG on the current DEGs** runs clusterProfiler on the genes you have loaded, with the cutoffs in the sidebar.
+
+When you import a table, the app works out the database from an ontology column, from the ids, or from the file name (`go.BP.all.xlsx`, `pathway.all.xlsx`). If none of these help, it uses your choice in the sidebar. Genes are coloured by the fold changes of the results you have loaded.
+
+The gallery has its own significance setting, by adjusted p-value or p-value. The default is an adjusted p-value of 0.05.
+
+### Figures
+
+| Figure | What it shows | Extra packages |
+|---|---|---|
+| Enrichment-score bar plot | −log10 p for the top terms | none |
+| Enrichment-score dot plot | the same terms, with dot size for gene count and colour for p | none |
+| GO: three ontologies | top BP, CC and MF terms as horizontal bars | none |
+| GO: BP / CC / MF three-in-one | the same as vertical bars, one frame per ontology | none |
+| Sankey + dot plot | genes linked to their terms, beside a dot plot | none |
+| KEGG pathway category summary | pathways grouped by KEGG class | none |
+| Gene-concept network (circular) | terms and genes in a circle, coloured by fold change | none |
+| Enrichment map | terms joined when they share genes | none |
+| GO graph | the top terms in the GO hierarchy | enrichplot, GO.db, ggarchery |
+| KEGG pathway map | the KEGG diagram, with genes coloured by fold change | pathview, and an internet connection |
+
+<p>
+<img src="../man/figures/gallery_go3_v.png" width="49%" alt="GO: BP / CC / MF three-in-one">
+<img src="../man/figures/gallery_sankey.png" width="49%" alt="Sankey + dot plot">
+<img src="../man/figures/gallery_kegg_class.png" width="49%" alt="KEGG pathway category summary">
+<img src="../man/figures/gallery_go3_h.png" width="49%" alt="GO: three ontologies">
+<img src="../man/figures/gallery_score_bar.png" width="49%" alt="Enrichment-score bar plot">
+<img src="../man/figures/gallery_score_dot.png" width="49%" alt="Enrichment-score dot plot">
+<img src="../man/figures/gallery_cnet.png" width="49%" alt="Gene-concept network (circular)">
+<img src="../man/figures/gallery_emap.png" width="49%" alt="Enrichment map">
+</p>
+
+**Figure options** changes the colours (including the NPG, Lancet, NEJM and other journal palettes), the label length and angle, the values printed on bars, and the number of genes drawn.
+
+A few details:
+
+- The KEGG category plot needs KEGG ids such as `hsa04110`. Pathways without an id are grouped as *Unclassified*.
+- The Sankey and network plots draw up to 100 genes by default, keeping the ones shared by the most terms. The subtitle says when genes were left out.
+- The GO graph needs real GO ids in the `ID` column.
+
+### Downloading everything
+
+**Download bundle (.zip)** saves every table and figure for every database you loaded, sorted into `go/` and `pathway/` folders. If a figure can't be drawn, it is skipped and the reason is written to `bundle_log.txt`. KEGG pathway maps are included only if you tick the box, because each one has to be downloaded.
+
+### Example tables
+
+`data/example_enrichment/` holds three GO tables you can import, or use as a template for your own. The README in that folder describes every column. The tables come from the bundled example: 202 significant genes (adjusted p ≤ 0.05 and |log2 fold change| ≥ 1) tested against all genes with an adjusted p-value. `SOURCE.txt` in the same folder gives the GO release.
+
+There is no KEGG example, because KEGG doesn't allow its data to be redistributed. You can make one on your own computer:
+
+```sh
+Rscript data-raw/make_example_enrichment.R                        # GO tables, latest release
+Rscript data-raw/make_example_enrichment.R --release 2026-06-19   # a particular GO release
+Rscript data-raw/make_example_enrichment.R --evidence experimental # experimental evidence only
+Rscript data-raw/make_example_enrichment.R --kegg                 # also a local KEGG table
+```
+
+## Gene intelligence
+
+Choose a set of genes, and the app builds a table of links to NCBI Gene, Ensembl, GeneCards, UniProt, Open Targets, STRING, GTEx, Human Protein Atlas, Reactome, KEGG, AlphaFold, PubMed and Europe PMC. You can add words such as `T cell, interferon` to narrow the literature search to your system.
+
+**Build report** puts the results, links and study details into one HTML file that you can save or send.
+
+If you tick **Fetch live gene descriptions & publications**, the report also includes gene summaries from [MyGene.info](https://mygene.info) and papers from [Europe PMC](https://europepmc.org). This needs an internet connection and is off by default. Without it, you still get all the links.
+
+## Organisms
+
+Differential expression and the plots don't depend on the organism. Enrichment, GTF downloads and gene links do. The app guesses the organism from your gene ids, and you can change it in the sidebar.
+
+| Organism | Annotation package | KEGG code |
+|---|---|---|
+| Human | `org.Hs.eg.db` | `hsa` |
+| Mouse | `org.Mm.eg.db` | `mmu` |
+| Rat | `org.Rn.eg.db` | `rno` |
+| Zebrafish | `org.Dr.eg.db` | `dre` |
+| Chicken | `org.Gg.eg.db` | `gga` |
+| Pig | `org.Ss.eg.db` | `ssc` |
+| Cow | `org.Bt.eg.db` | `bta` |
+| Dog | `org.Cf.eg.db` | `cfa` |
+| Rhesus macaque | `org.Mmu.eg.db` | `mcc` |
+| Fruit fly | `org.Dm.eg.db` | `dme` |
+| *C. elegans* | `org.Ce.eg.db` | `cel` |
+| Yeast | `org.Sc.sgd.db` | `sce` |
+| *Arabidopsis* | `org.At.tair.db` | `ath` |
+
+`install_dependencies.R --all` installs the human package. For another organism, install its package yourself, for example `BiocManager::install("org.Mm.eg.db")` for mouse.
+
+For anything else, choose **Other** and give the annotation package and KEGG code. For GTF downloads, give the Ensembl name, such as `ovis_aries`. Ensembl Plants, Metazoa, Fungi and Protists are included. If your organism has no annotation package, you can still import enrichment tables, or use MSigDB if `msigdbr` covers it.
+
+GeneCards, GTEx, Human Protein Atlas and Open Targets links appear for human genes only.
+
+## Normalisation
+
+With raw counts loaded, the Data tab can calculate these matrices, show them, and save them as CSV or TSV.
+
+| Method | How it's calculated | Needs gene lengths |
+|---|---|---|
+| CPM | count / library size × 10⁶ | no |
+| TPM | count / length, then scaled so each sample adds up to 10⁶ | yes |
+| FPKM / RPKM | count / (length in kb × library size in millions) | yes |
+| DESeq2 | median-of-ratios size factors (Anders & Huber 2010) | no |
+| edgeR TMM | trimmed mean of M-values (Robinson & Oshlack 2010) | no |
+
+There is a log2 version of each one, calculated as log2(value + 1). The app does these calculations itself, so you don't need DESeq2 or edgeR installed. On the bundled example, the DESeq2 values match DESeq2's own normalised counts exactly.
+
+RSEM gives counts that aren't whole numbers. They are used as they are here, without rounding.
+
+## Exporting figures
+
+You set the width, height and resolution before you download. Most plots save as TIFF or PDF. The gene explorer, quality control, transcript usage and gallery figures also save as PNG. The default for most plots is about 7 × 6 inches at 300 dpi.
+
+TIFF files use LZW compression. If a figure can't be drawn, the file you download contains the reason, and a red message appears in the app.
+
+## Optional packages
+
+`Rscript install_dependencies.R --all` installs all of these. To pick and choose, use this table.
+
+| You want | Install |
+|---|---|
+| Excel files, stacked enrichment panels | `install.packages(c("openxlsx", "gridExtra"))` |
+| Differential expression | `BiocManager::install(c("DESeq2", "limma", "edgeR", "EBSeq"))` |
+| DESeq2 shrinkage | `install.packages("ashr")`, `BiocManager::install("apeglm")` |
+| Transcript usage and stage-wise testing | `BiocManager::install(c("DEXSeq", "DRIMSeq", "satuRn", "stageR"))` |
+| Enrichment | `BiocManager::install(c("clusterProfiler", "enrichplot", "org.Hs.eg.db"))` |
+| MSigDB gene sets | `install.packages("msigdbr")` |
+| KEGG pathway maps, GO graph, zip bundles | `BiocManager::install("pathview")`, `install.packages(c("png", "ggarchery", "zip"))` |
+| Live gene lookups | `install.packages(c("jsonlite", "curl"))` |
+
+limma-voom needs edgeR as well as limma. If you don't have BiocManager yet, run `install.packages("BiocManager")` first.
+
+## What to cite
+
+Cite DEGexplorer, and cite the methods and databases you used:
+
+- differential expression: DESeq2, limma/voom, edgeR or EBSeq, and the shrinkage method (ashr or apeglm) if you used one
+- transcript expression: tximport for length offsets, Baldoni et al. 2024 for divided counts, stageR for stage-wise testing
+- transcript usage: the method you ran, with Baldoni et al. 2025 for edgeR and limma, or Love et al. 2018 for DEXSeq and DRIMSeq
+- enrichment: clusterProfiler, and Gene Ontology, KEGG or MSigDB
+- live lookups: MyGene.info and Europe PMC
+
+For the Gene Ontology, cite Ashburner et al., *Nat Genet* 2000, 25:25-29, and the Gene Ontology Consortium, *Genetics* 2023, 224(1):iyad031. The GO data bundled with the app come from the 2026-07-26 release.
+
+## Repository layout
+
+```
+DEGexplorer/
+├── app.R                      # starts the app
+├── install_dependencies.R     # installs the packages
+├── renv.lock                  # package versions used for testing
+├── R/
+│   ├── ui.R, server.R         # the interface and what happens behind it
+│   ├── utils_io.R             # reads files and recognises their format
+│   ├── utils_normalise.R      # CPM, TPM, FPKM, DESeq2 and TMM
+│   ├── utils_theme.R          # shared plot style
+│   ├── utils_export.R         # figure export and gene selection
+│   ├── plots_de.R             # volcano, MA and scatter plots
+│   ├── plots_qc.R             # PCA, scree plot and heatmap
+│   ├── analysis_ui.R          # Analysis tab: layout
+│   ├── analysis_server.R      # Analysis tab: logic
+│   ├── de_analysis.R          # DESeq2, limma-voom, edgeR and EBSeq
+│   ├── transcripts.R          # reads Salmon, kallisto and RSEM output
+│   ├── dtu.R                  # transcript usage methods
+│   ├── de_qc.R                # quality control figures
+│   ├── de_report.R            # run record, R script and zip bundle
+│   ├── sheet_editor.R         # sample sheet editor
+│   ├── annotation_sources.R   # GTF download and gene lengths
+│   ├── organisms.R            # supported organisms
+│   ├── gene_explorer.R        # Gene explorer tab
+│   ├── enrichment.R           # GO, KEGG and MSigDB
+│   ├── enrichment_tables.R    # gallery: reading tables
+│   ├── plots_enrichment.R     # gallery: figures
+│   ├── gene_report.R          # gene links and HTML report
+│   └── _disable_autoload.R    # keeps Shiny from loading R/ in the wrong order
+├── data/                      # example data and the bundled GO release
+├── data-raw/                  # scripts that rebuild the example data
+├── docs/                      # this guide and the project web page
+├── man/figures/               # images used in the documentation
+└── tests/smoke_test.R         # checks the analysis code on the example
+```

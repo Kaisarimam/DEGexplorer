@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEGexplorer: R Shiny app for RNA-seq differential expression analysis</title>
+<meta name="description" content="Free R Shiny app for RNA-seq. Run DESeq2, edgeR, limma-voom or EBSeq, test transcript usage, and make volcano plots, heatmaps and GO/KEGG figures without code.">
+<meta name="author" content="Md Kaisar Imam">
+<link rel="canonical" href="https://kaisarimam.github.io/DEGexplorer/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DEGexplorer: R Shiny app for RNA-seq differential expression analysis">
+<meta property="og:description" content="Run DESeq2, limma-voom, edgeR or EBSeq, test transcript usage, and make publication figures without writing code.">
+<meta property="og:url" content="https://kaisarimam.github.io/DEGexplorer/">
+<meta property="og:image" content="https://kaisarimam.github.io/DEGexplorer/images/app_volcano.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "DEGexplorer",
+  "alternateName": "DEG explorer",
+  "description": "An R Shiny app for RNA-seq differential expression, transcript expression and transcript usage analysis.",
+  "applicationCategory": "ScienceApplication",
+  "applicationSubCategory": "Bioinformatics",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareVersion": "1.0.0",
+  "softwareRequirements": "R 4.2 or newer",
+  "datePublished": "2026-11-19",
+  "license": "https://opensource.org/licenses/MIT",
+  "url": "https://kaisarimam.github.io/DEGexplorer/",
+  "downloadUrl": "https://github.com/Kaisarimam/DEGexplorer",
+  "sameAs": ["https://github.com/Kaisarimam/DEGexplorer", "https://doi.org/10.5281/zenodo.24370298"],
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "author": {"@type": "Person", "name": "Md Kaisar Imam", "sameAs": ["https://orcid.org/0009-0002-2543-5513", "https://github.com/Kaisarimam"]}
+}
+</script>
+<style>
+:root{--ink:#22303d;--soft:#566573;--line:#dde3e8;--bg:#fff;--panel:#f4f7f9;--link:#0b7a64;--up:#c4523a}
+@media(prefers-color-scheme:dark){:root{--ink:#e6ebef;--soft:#a5b1bc;--line:#33404c;--bg:#161d24;--panel:#1f2933;--link:#4fd1b5;--up:#ec8a73}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main,footer{max-width:900px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line);background:var(--panel)}
+header div{max-width:900px;margin:0 auto;padding:52px 20px 40px}
+h1{font-size:clamp(2.2rem,6vw,3.1rem);line-height:1.1;margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:1.45rem;margin:48px 0 10px;line-height:1.3}
+.lead{font-size:1.2rem;max-width:40em;margin:0 0 24px;color:var(--soft)}
+p,ul{max-width:42em}
+a{color:var(--link);text-underline-offset:3px}
+.btn{display:inline-block;padding:10px 18px;border-radius:6px;border:1px solid var(--link);text-decoration:none;font-weight:600;margin:0 8px 8px 0}
+.btn.main{background:#0b7a64;border-color:#0b7a64;color:#fff}
+a:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;overflow-x:auto;font-size:.88rem;line-height:1.5}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+figure{margin:24px 0}
+figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;display:block;background:#fff}
+figcaption{font-size:.92rem;color:var(--soft);margin-top:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:640px){.two{grid-template-columns:1fr;gap:0}}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+footer{border-top:1px solid var(--line);margin-top:56px;padding-top:20px;padding-bottom:40px;color:var(--soft);font-size:.95rem}
+</style>
+</head>
+<body>
+<header><div>
+<h1>DEGexplorer</h1>
+<p class="lead">An R Shiny app for RNA-seq differential expression analysis. Load your counts, or results you already have, and get to figures and enriched pathways without writing R code.</p>
+<a class="btn main" href="https://github.com/Kaisarimam/DEGexplorer">Get it on GitHub</a><a class="btn" href="https://github.com/Kaisarimam/DEGexplorer/blob/main/docs/user-guide.md">Read the user guide</a>
+</div></header>
+<main>
+<figure><img src="images/app_volcano.png" width="1000" height="633" alt="Volcano plot in DEGexplorer with interferon genes labelled"><figcaption>The volcano tab with the example data that comes with the app.</figcaption></figure>
+
+<h2>What you can do with it</h2>
+<ul>
+<li>Run DESeq2, limma-voom, edgeR or EBSeq on a count matrix, with covariates and paired designs.</li>
+<li>Load results from nf-core/differentialabundance, or any table with a fold change and a p-value.</li>
+<li>Draw volcano, MA, scatter, PCA and heatmap figures and export them at the size and resolution you need.</li>
+<li>Test GO, KEGG and MSigDB gene sets for 13 organisms, and draw the results as dot plots, networks and Sankey plots.</li>
+<li>Download an R script that repeats your analysis without the app.</li>
+</ul>
+
+<div class="two">
+<figure><img loading="lazy" src="images/app_heatmap.png" alt="Heatmap of the top differentially expressed genes"><figcaption>Heatmap of the top genes, controls on the left.</figcaption></figure>
+<figure><img loading="lazy" src="images/gallery_sankey.png" alt="Sankey plot linking genes to enriched GO terms, beside a dot plot"><figcaption>Genes linked to their enriched GO terms.</figcaption></figure>
+</div>
+
+<h2>Genes, transcripts and isoform switches</h2>
+<p>With transcript counts from Salmon, kallisto or RSEM, DEGexplorer can also work below the level of the gene.</p>
+<div class="wrap"><table>
+<tr><th>Your question</th><th>Methods</th></tr>
+<tr><td>Which genes changed?</td><td>DESeq2, limma-voom, edgeR, EBSeq</td></tr>
+<tr><td>Which transcripts changed? (DTE)</td><td>DESeq2, limma-voom, edgeR, EBSeq</td></tr>
+<tr><td>Did a gene switch between its transcripts? (DTU)</td><td>edgeR diffSplice, limma diffSplice, DEXSeq, DRIMSeq, satuRn</td></tr>
+</table></div>
+
+<h2>Try it</h2>
+<p>You need R 4.2 or newer. In R, install the packages the app needs to start, then run it from GitHub. It opens with an example loaded.</p>
+<pre><code>install.packages(c(
+  "shiny", "ggplot2", "ggrepel", "pheatmap", "DT", "readr",
+  "RColorBrewer", "matrixStats", "shinyjs", "shinythemes", "colourpicker"
+))
+
+shiny::runGitHub("DEGexplorer", "Kaisarimam")</code></pre>
+<p>The <a href="https://github.com/Kaisarimam/DEGexplorer#install-it-properly">installation instructions</a> cover the packages for differential expression and enrichment. The app runs on your own computer, and your count data aren't uploaded anywhere.</p>
+
+<h2>How to cite</h2>
+<p>Imam, M. K. (2026). <em>DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage</em> (version 1.0.0) [Computer software]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24370299">https://doi.org/10.5281/zenodo.24370299</a></p>
+</main>
+<footer>Written by Md Kaisar Imam (<a href="https://orcid.org/0009-0002-2543-5513">ORCID</a>) at the CSIR-Institute of Genomics and Integrative Biology, New Delhi. Free to use under the MIT licence. Questions and bug reports: <a href="https://github.com/Kaisarimam/DEGexplorer/issues">GitHub issues</a>.</footer>
+</body>
+</html>

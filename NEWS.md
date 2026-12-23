@@ -6,7 +6,7 @@ First public release.
 - Load DESeq2, limma or edgeR result tables (including nf-core/differentialabundance
   output) or any table with a fold change and a p-value; DEGs at your thresholds.
 - Volcano, MA, expression-scatter, PCA + scree and heatmap figures with full
-  typography and geometry control; PNG / PDF / TIFF / SVG export.
+  typography and geometry control; TIFF and PDF export (PNG as well in some tabs).
 - Gene explorer: every gene of the count matrix, plotted per sample or per group.
 - Enrichment: GO (OrgDb or a bundled official GO release), KEGG and MSigDB with
   clusterProfiler, for human and 12 other organisms; an enrichment gallery of
