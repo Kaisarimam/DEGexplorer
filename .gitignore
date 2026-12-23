@@ -23,6 +23,7 @@ Thumbs.db
 *.png
 !inst/**/*.png
 !man/figures/*.png
+!docs/images/*.png
 
 # user data (keep the bundled example)
 data/*
