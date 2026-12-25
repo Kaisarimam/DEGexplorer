@@ -9,8 +9,8 @@ authors:
     affiliation: "CSIR-Institute of Genomics and Integrative Biology (CSIR-IGIB), New Delhi 110007, India; Academy of Scientific and Innovative Research (AcSIR), Ghaziabad 201002, India"
 repository-code: "https://github.com/Kaisarimam/DEGexplorer"
 license: MIT
-version: 1.0.0
-date-released: "2026-11-19"
+version: 1.1.0
+date-released: "2026-12-25"
 doi: "10.5281/zenodo.24370298"
 identifiers:
   - type: doi
@@ -22,13 +22,14 @@ identifiers:
 abstract: >-
   DEGexplorer is an R/Shiny application for running and exploring RNA-seq
   differential analyses. It runs DESeq2, limma-voom, edgeR and EBSeq on gene
-  or transcript counts, tests differential transcript usage with edgeR / limma
-  diffSplice, DEXSeq, DRIMSeq and satuRn, and offers stage-wise testing with
-  stageR, each configured as recommended by the method's authors. Results are
-  explored through volcano, MA, scatter, PCA and heatmap figures, GO / KEGG /
-  MSigDB enrichment with a gallery of publication figures, and a gene
-  intelligence panel. Every analysis can be exported with a run record and an R
-  script that reproduces it.
+  or transcript counts, including interactions and time courses, tests
+  differential transcript usage with edgeR / limma diffSplice, DEXSeq, DRIMSeq
+  and satuRn, and offers stage-wise testing with stageR, each configured as
+  recommended by the method's authors. Results are explored through volcano,
+  MA, scatter, PCA and heatmap figures, k-means and WGCNA clusters, GO / KEGG /
+  MSigDB over-representation analysis and GSEA, a gallery of publication
+  figures, and a gene intelligence panel. Every analysis can be exported with a
+  run record and an R script that reproduces it.
 keywords:
   - RNA-seq
   - differential expression
@@ -39,4 +40,7 @@ keywords:
   - edgeR
   - limma
   - enrichment analysis
+  - gene set enrichment analysis
+  - time course
+  - WGCNA
   - reproducible research
