@@ -935,7 +935,7 @@ build_gallery_figure <- function(figure, tables, db = NULL, opts = list(),
 #' @return character vector: the log lines
 write_gallery_bundle <- function(tables, out_dir, opts = list(), style = default_style(),
                                  fc = NULL, objects = list(),
-                                 formats = c("png", "pdf", "tiff"), dpi = 300,
+                                 formats = c("png", "pdf", "svg", "tiff"), dpi = 300,
                                  pathview = FALSE, pathview_fc = fc,
                                  pathview_id_type = "SYMBOL", progress = NULL) {
   log <- character(0)

@@ -51,7 +51,7 @@ collect_labels <- function(input, p) {
 
 app_server <- function(input, output, session) {
 
-  options(shiny.maxRequestSize = 2048 * 1024^2)  # 2 GB: full uncompressed GTFs
+  options(shiny.maxRequestSize = max_upload_mb() * 1024^2)   # 2 GB on a personal computer (full GTFs)
 
   rv <- reactiveValues(
     de = NULL, de_raw = NULL, de_notes = character(0), de_pipeline = NULL,
@@ -60,6 +60,9 @@ app_server <- function(input, output, session) {
     meta = NULL, loaded = FALSE, source_label = "",
     enrich_single = NULL, enrich_up = NULL, enrich_down = NULL,
     enrich_split = FALSE, enrich_db = NULL, enrich_sets = list(),
+    gsea = NULL, gsea_sets = list(), clusters = NULL, cluster_sets = list(), cl_ks = NULL, cl_enrich = NULL,
+    spec = NULL, run_results = NULL, run_at = NULL, cmp_groups = NULL,   # set by the Analysis tab
+    norm_label = NULL, cmp_label = NULL, lfc_label = NULL,   # the comparison in words, and what log2FoldChange means in it
     gene_report_html = NULL, gene_report_msg = NULL,
     gal = NULL, gal_objs = list(),
     gal_kind = "", gal_source = "", gal_notes = character(0),
@@ -130,7 +133,15 @@ app_server <- function(input, output, session) {
     reset_enrichment()
   }
 
-  reset_enrichment <- function() {
+  #' Results derived from the previous table no longer apply. Clusters stay when only the
+  #' comparison changed within the same run (run_at), because they use the same samples.
+  reset_enrichment <- function(run_at = NULL) {
+    rv$gsea <- NULL; rv$gsea_sets <- list()
+    if (is.null(run_at) || !identical(run_at, rv$run_at)) {
+      rv$clusters <- NULL; rv$cluster_sets <- list(); rv$cl_ks <- NULL; rv$cl_enrich <- NULL
+    }
+    if (is.null(run_at)) { rv$spec <- NULL; rv$run_results <- NULL; rv$cmp_groups <- NULL; rv$cmp_label <- NULL; rv$lfc_label <- NULL; rv$norm_label <- NULL }
+    rv$run_at <- run_at
     rv$enrich_single <- NULL; rv$enrich_up <- NULL; rv$enrich_down <- NULL
     rv$enrich_split <- FALSE; rv$enrich_sets <- list()
     # Gallery results computed from the previous DE table no longer apply.
@@ -406,7 +417,7 @@ app_server <- function(input, output, session) {
   matrix_choices <- reactive({
     ch <- c()
     if (!is.null(rv$counts)) ch <- c(ch, "Computed from raw counts" = "counts")
-    if (!is.null(rv$norm_supplied)) ch <- c(ch, "Supplied normalised matrix" = "supplied")
+    if (!is.null(rv$norm_supplied)) ch <- c(ch, stats::setNames("supplied", rv$norm_label %||% "Supplied normalised matrix"))
     ch
   })
 
@@ -423,6 +434,37 @@ app_server <- function(input, output, session) {
     normalise_counts(rv$counts, rv$lengths, method)
   }
 
+  # ---- batch-corrected matrices for figures (R/clusters.R) ---------------------------
+
+  batch_cache <- new.env(parent = emptyenv())
+  #' Expression matrix for a figure, with the batch effect chosen in that tab removed.
+  figure_matrix <- function(p, source, method) {
+    b <- input[[paste0(p, "_batch")]] %||% ""
+    if (!nzchar(b) || is.null(rv$meta) || !b %in% colnames(rv$meta)) return(get_expression(source, method))
+    smp <- intersect(rv$meta$sample, colnames(if (identical(source, "supplied")) rv$norm_supplied else rv$counts))
+    batch <- rv$meta[[b]][match(smp, rv$meta$sample)]; group <- rv$meta$condition[match(smp, rv$meta$sample)]
+    if (identical(input[[paste0(p, "_batch_method")]], "combat")) {
+      if (is.null(rv$counts)) stop("ComBat-seq works on raw counts; load a count matrix or use removeBatchEffect.")
+      smp <- intersect(rv$meta$sample, colnames(rv$counts))
+      key <- paste(b, paste(smp, batch, group, collapse = ";"), nrow(rv$counts), sum(rv$counts, na.rm = TRUE))
+      if (is.null(batch_cache[[key]])) batch_cache[[key]] <- withProgress(message = "ComBat-seq", value = 0.4, detail = "adjusting counts",
+        remove_batch_counts(rv$counts[, smp, drop = FALSE], batch, group))
+      return(normalise_counts(batch_cache[[key]], rv$lengths, if (identical(source, "supplied")) "logcpm" else method))
+    }
+    m <- get_expression(source, method)[, smp, drop = FALSE]
+    if (identical(source, "counts") && !is_log_method(method)) return(2^remove_batch_log(log2(m + 1), batch, group) - 1)
+    remove_batch_log(m, batch, group)
+  }
+  observe({
+    req(rv$meta)
+    v <- setdiff(colnames(rv$meta), c("sample", "condition", "design_group"))
+    v <- v[vapply(v, function(x) { n <- length(unique(rv$meta[[x]])); n > 1 && n <= nrow(rv$meta) / 2 }, NA)]
+    for (p in c("p", "h", "cl")) {
+      cur <- isolate(input[[paste0(p, "_batch")]])
+      updateSelectInput(session, paste0(p, "_batch"), choices = c("(none)" = "", v), selected = if (!is.null(cur) && cur %in% v) cur else "")
+    }
+  })
+
   observe({
     ch <- matrix_choices()
     sel_h <- if ("counts" %in% ch) "counts" else if (length(ch)) ch[1] else NULL
@@ -432,11 +474,13 @@ app_server <- function(input, output, session) {
 
   observe({
     req(rv$meta)
-    grps <- sort(unique(rv$meta$condition))
-    updateSelectInput(session, "s_group_x", choices = grps, selected = grps[1])
-    updateSelectInput(session, "s_group_y", choices = grps,
-                      selected = if (length(grps) > 1) grps[2] else grps[1])
-    updateSelectInput(session, "h_reference", choices = grps, selected = grps[1])
+    grps <- natural_sort(unique(rv$meta$condition))
+    # after a run on the Analysis tab, start from the groups that were compared
+    cmp <- if (!is.null(rv$cmp_groups) && all(rv$cmp_groups %in% grps)) rv$cmp_groups else
+      { r <- default_reference(grps); c(r, c(setdiff(grps, r), r)[1]) }
+    updateSelectInput(session, "s_group_x", choices = grps, selected = cmp[1])
+    updateSelectInput(session, "s_group_y", choices = grps, selected = cmp[2])
+    updateSelectInput(session, "h_reference", choices = grps, selected = cmp[1])
     cols <- setdiff(colnames(rv$meta), "sample")
     updateSelectInput(session, "p_colour_by", choices = cols,
                       selected = if ("condition" %in% cols) "condition" else cols[1])
@@ -454,10 +498,22 @@ app_server <- function(input, output, session) {
   })
 
   observe({
-    gs <- rv$enrich_sets
-    ch <- if (!length(gs)) c("Run enrichment first" = "") else stats::setNames(names(gs), names(gs))
-    for (p in c("v", "m", "s", "h", "g")) updateSelectInput(session, paste0(p, "_pathway_term"), choices = ch)
+    gs <- all_gene_sets()
+    ch <- if (!length(gs)) c("Run an enrichment, GSEA or clustering first" = "") else stats::setNames(names(gs), names(gs))
+    for (p in c("v", "m", "s", "h", "g")) {
+      cur <- isolate(input[[paste0(p, "_pathway_term")]])
+      updateSelectizeInput(session, paste0(p, "_pathway_term"), choices = ch, server = TRUE,
+                           selected = if (!is.null(cur) && cur %in% ch) cur else ch[[1]])
+    }
   })
+  observe({
+    s <- names(rv$cluster_sets); cur <- isolate(input$e_cluster)
+    updateSelectInput(session, "e_cluster", choices = if (length(s)) s else c("Find clusters first" = ""),
+                      selected = if (!is.null(cur) && cur %in% s) cur else s[1])
+  })
+
+  #' Gene sets offered by every "Genes from a gene set or cluster" picker.
+  all_gene_sets <- reactive(c(rv$cluster_sets, rv$enrich_sets, rv$gsea_sets))
 
   # generic gene-selection resolver per prefix
   genes_for <- function(p) {
@@ -468,7 +524,7 @@ app_server <- function(input, output, session) {
       top_n = input[[paste0(p, "_top_n")]] %||% 15,
       dropdown = input[[paste0(p, "_gene_dropdown")]] %||% character(0),
       pasted = input[[paste0(p, "_gene_paste")]] %||% "",
-      pathway = rv$enrich_sets[[input[[paste0(p, "_pathway_term")]] %||% ""]] %||% character(0))
+      pathway = all_gene_sets()[[input[[paste0(p, "_pathway_term")]] %||% ""]] %||% character(0))
   }
 
   # feedback on unmatched pasted genes
@@ -596,6 +652,8 @@ app_server <- function(input, output, session) {
   # Volcano
   # =========================================================================
 
+  or_default <- function(x, default) if (nzchar(x %||% "")) x else default
+
   volcano_obj <- reactive({
     d <- de_classified(); lb <- collect_labels(input, "v")
     cl <- collect_colours(input, "v", DEG_COLOURS)
@@ -604,10 +662,35 @@ app_server <- function(input, output, session) {
                  up_colour = cl$up, down_colour = cl$down, ns_colour = cl$ns,
                  style = collect_style(input, "v"),
                  show_cutoff_lines = isTRUE(input$v_cutoff_lines),
-                 title = lb$title, subtitle = lb$subtitle, xlab = lb$xlab, ylab = lb$ylab,
-                 max_overlaps = input$v_max_overlaps %||% 30)
+                 title = lb$title, subtitle = or_default(lb$subtitle, rv$cmp_label), xlab = or_default(lb$xlab, rv$lfc_label),
+                 ylab = lb$ylab, max_overlaps = input$v_max_overlaps %||% 30)
   })
   output$volcano_plot <- renderPlot(volcano_obj())
+  if (HAS_PLOTLY) {
+    live <- function(p, build, d = de_classified) {
+      output[[paste0(p, "_live")]] <- plotly::renderPlotly(build())
+      output[[paste0(p, "_clicked")]] <- renderUI({
+        clicked_gene_ui(suppressWarnings(plotly::event_data("plotly_click", source = paste0(p, "_live"))), d(), p)
+      })
+      observeEvent(input[[paste0(p, "_goto_gene")]], {
+        id <- as.character(suppressWarnings(plotly::event_data("plotly_click", source = paste0(p, "_live")))$key[[1]])[1]
+        rv$goto_gene <- list(id = id, at = Sys.time())
+        updateTabsetPanel(session, "tabs", selected = "genes")
+      })
+    }
+    ttl <- function(p, default) { t <- input[[paste0(p, "_title")]] %||% ""; if (nzchar(t)) htmltools::htmlEscape(t) else default }
+    live_title <- function(p, default) paste0(ttl(p, default), if (!is.null(rv$cmp_label)) paste0("<br><sup>", htmltools::htmlEscape(rv$cmp_label), "</sup>") else "")
+    live("v", function() live_volcano(de_classified(), input$padj_cutoff, input$lfc_cutoff, collect_colours(input, "v", DEG_COLOURS), genes_for("v"),
+                                      collect_style(input, "v"), live_title("v", "Volcano plot"), isTRUE(input$v_cutoff_lines), rv$lfc_label))
+    live("m", function() live_ma(de_classified(), input$lfc_cutoff, collect_colours(input, "m", DEG_COLOURS), genes_for("m"),
+                                 collect_style(input, "m"), live_title("m", "MA plot"), isTRUE(input$m_cutoff_lines), rv$lfc_label))
+    live("s", function() { x <- scatter_data()
+      live_scatter(x$sdf, de_classified(), collect_colours(input, "s", list(up = "#E8A33D", down = "#2C5AA0", ns = "grey80")), genes_for("s"),
+                   collect_style(input, "s"), input$s_group_x, input$s_group_y, x$label, if (nzchar(input$s_title %||% "")) htmltools::htmlEscape(input$s_title) else NULL) })
+    output$p_live <- plotly::renderPlotly(live_pca(pca_result(), rv$meta, input$p_colour_by, input$p_shape_by, input$p_pc_x %||% 1, input$p_pc_y %||% 2,
+                                                   collect_style(input, "p"), ttl("p", "Principal component analysis")))
+    output$p_clicked <- renderUI(helpText("Hover for the sample's details, drag to zoom, double-click to reset."))
+  }
   output$volcano_table <- DT::renderDT({
     DT::datatable(deg_display_table(significant_degs(de_classified())),
                   options = list(pageLength = 10, scrollX = TRUE), rownames = FALSE)
@@ -638,7 +721,7 @@ app_server <- function(input, output, session) {
             up_colour = cl$up, down_colour = cl$down, ns_colour = cl$ns,
             style = collect_style(input, "m"),
             show_cutoff_lines = isTRUE(input$m_cutoff_lines),
-            title = lb$title, subtitle = lb$subtitle, xlab = lb$xlab, ylab = lb$ylab,
+            title = lb$title, subtitle = or_default(lb$subtitle, rv$cmp_label), xlab = lb$xlab, ylab = or_default(lb$ylab, rv$lfc_label),
             max_overlaps = input$m_max_overlaps %||% 30)
   })
   output$ma_plot <- renderPlot(ma_obj())
@@ -672,19 +755,23 @@ app_server <- function(input, output, session) {
     }
   })
 
-  scatter_obj <- reactive({
+  scatter_data <- reactive({
     req(rv$meta, input$s_group_x, input$s_group_y)
-    d <- de_classified()
     expr <- if (identical(input$s_value, "asis")) {
       m <- rv$norm_supplied; if (is.null(m)) stop("No supplied matrix is loaded."); m
     } else get_expression("counts", input$s_value)
 
     sdf <- group_mean_expression(expr, rv$meta, input$s_group_x, input$s_group_y,
                                  log_transform = isTRUE(input$s_log))
-    ot <- match_user_genes(input$s_offtarget %||% "", rv$de)$ids
-    fc <- match_user_genes(input$s_focus %||% "", rv$de)$ids
     vl <- paste0(if (isTRUE(input$s_log)) "log2 " else "",
                  if (identical(input$s_value, "asis")) "expression" else norm_label(input$s_value, FALSE))
+    list(sdf = sdf, label = vl)
+  })
+
+  scatter_obj <- reactive({
+    d <- de_classified(); x <- scatter_data(); sdf <- x$sdf; vl <- x$label
+    ot <- match_user_genes(input$s_offtarget %||% "", rv$de)$ids
+    fc <- match_user_genes(input$s_focus %||% "", rv$de)$ids
     lb <- collect_labels(input, "s")
     cl <- collect_colours(input, "s", list(up = "#E8A33D", down = "#2C5AA0", ns = "grey80"))
     make_expression_scatter(sdf, d, input$padj_cutoff, input$lfc_cutoff, input$basemean_cutoff,
@@ -718,11 +805,17 @@ app_server <- function(input, output, session) {
 
   pca_result <- reactive({
     req(rv$meta)
-    expr <- get_expression(input$p_matrix %||% "counts", input$p_norm %||% "logcpm")
+    expr <- tryCatch(figure_matrix("p", input$p_matrix %||% "counts", input$p_norm %||% "logcpm"),
+                     error = function(e) validate(need(FALSE, conditionMessage(e))))
     keep <- intersect(colnames(expr), rv$meta$sample)
     validate(need(length(keep) >= 2, "At least 2 samples from the sample sheet must be present in the matrix."))
     run_pca(expr[, keep, drop = FALSE], ntop = input$p_ntop %||% 500,
             scale_genes = isTRUE(input$p_scale_genes))
+  })
+
+  output$pca_batch_note <- renderUI({
+    b <- input$p_batch %||% ""; if (!nzchar(b)) return(NULL)
+    div(class = "note-ok", sprintf("Effect of '%s' removed for this figure; differences between conditions were protected. Tests are not affected.", b))
   })
 
   pca_obj <- reactive({
@@ -765,13 +858,14 @@ app_server <- function(input, output, session) {
       all_genes = character(0),
       dropdown  = input$h_gene_dropdown %||% character(0),
       user_list = match_user_genes(input$h_gene_paste %||% "", rv$de)$ids,
-      pathway   = rv$enrich_sets[[input$h_pathway_term %||% ""]] %||% character(0),
+      pathway   = all_gene_sets()[[input$h_pathway_term %||% ""]] %||% character(0),
       character(0))
   })
 
   heatmap_obj <- reactive({
     req(rv$meta)
-    expr <- get_expression(input$h_matrix %||% "counts", input$h_norm %||% "logcpm")
+    expr <- tryCatch(figure_matrix("h", input$h_matrix %||% "counts", input$h_norm %||% "logcpm"),
+                     error = function(e) validate(need(FALSE, conditionMessage(e))))
     all_genes <- identical(input$h_gene_mode, "all_genes")
     ids <- heatmap_gene_ids()
     if (!all_genes) validate(need(length(ids) >= 2, "Select at least 2 genes for the heatmap."))
@@ -870,7 +964,11 @@ app_server <- function(input, output, session) {
         if (ok_u) nrow(as.data.frame(ru)) else 0,
         if (ok_d) nrow(as.data.frame(rd)) else 0), type = "message")
     } else {
-      g <- switch(input$e_gene_source, up = g_up, down = g_dn, all = c(g_up, g_dn))
+      if (identical(input$e_gene_source, "cluster") && !length(rv$cluster_sets)) {
+        showNotification("Find clusters on the Clusters tab first.", type = "warning"); return(invisible())
+      }
+      g <- switch(input$e_gene_source, up = g_up, down = g_dn, all = c(g_up, g_dn),
+                  cluster = enrichment_ids(rv$de, rv$cluster_sets[[input$e_cluster %||% ""]] %||% character(0)))
       res <- withProgress(message = "Running enrichment...", value = 0.4, run1(g))
       if (inherits(res, "error")) {
         showNotification(paste("Enrichment failed:", conditionMessage(res)), type = "error", duration = 12)
@@ -916,7 +1014,7 @@ app_server <- function(input, output, session) {
                   "No enrichment results yet \u2014 choose your options and press Run enrichment."))
     gene_cols <- which(colnames(df) %in% ENRICH_GENE_COLS) - 1L
     DT::datatable(
-      df, escape = FALSE, rownames = FALSE,
+      df, escape = -(gene_cols + 1L), rownames = FALSE,
       colnames = enrich_table_colnames(df),
       options = list(
         pageLength = 10, scrollX = TRUE, autoWidth = FALSE,
@@ -1243,7 +1341,7 @@ app_server <- function(input, output, session) {
     df <- format_enrich_numbers(df)
     df$geneID <- collapsible_gene_cell(df$geneID)
     gene_col <- which(colnames(df) == "geneID") - 1L
-    DT::datatable(df, escape = FALSE, rownames = FALSE,
+    DT::datatable(df, escape = -(gene_col + 1L), rownames = FALSE,
       colnames = sub("^geneID$", "Genes", enrich_table_colnames(df)),
       options = list(pageLength = 10, scrollX = TRUE, autoWidth = FALSE,
         columnDefs = list(
@@ -1389,43 +1487,14 @@ app_server <- function(input, output, session) {
   # Figure downloads
   # =========================================================================
 
-  #' Build one TIFF + one PDF download handler for a figure.
-  #'
-  #' Both formats go through exactly the same code path, and any failure is
-  #' reported to the user (notification plus an explanatory page inside the
-  #' downloaded file) rather than leaving the button looking inert.
-  make_figure_handler <- function(obj_fun, stem, fmt, w_in, h_in, dpi_in) {
-    downloadHandler(
-      filename    = function() stamp_name(stem, fmt),
-      contentType = switch(fmt, pdf = "application/pdf", png = "image/png", "image/tiff"),
-      content = function(f) {
-        obj <- tryCatch(obj_fun(), error = function(e) e)
-        if (inherits(obj, "error")) {
-          showNotification(paste0("Could not build the figure: ", conditionMessage(obj)),
-                           type = "error", duration = 15)
-          export_plot_safe(NULL, f, fmt, w_in(), h_in(), dpi_in())
-          return(invisible())
-        }
-        err <- export_plot_safe(obj, f, fmt, w_in(), h_in(), dpi_in())
-        if (!is.null(err)) {
-          showNotification(paste0(toupper(fmt), " export failed: ", err),
-                           type = "error", duration = 15)
-        }
-      })
-  }
-
-  register_export <- function(p, obj_fun, stem,
-                              h_scale = 1) {
-    w   <- function() input[[paste0(p, "_w")]]
-    h   <- function() {
+  register_export <- function(p, obj_fun, stem, h_scale = 1) {
+    h <- function() {
       v <- suppressWarnings(as.numeric(input[[paste0(p, "_h")]]))
       if (length(v) != 1 || is.na(v)) v <- 6
       v * h_scale
     }
-    dpi <- function() input[[paste0(p, "_dpi")]]
-    output[[paste0(p, "_dl_tiff")]] <- make_figure_handler(obj_fun, stem, "tiff", w, h, dpi)
-    output[[paste0(p, "_dl_pdf")]]  <- make_figure_handler(obj_fun, stem, "pdf",  w, h, dpi)
-    output[[paste0(p, "_dl_png")]]  <- make_figure_handler(obj_fun, stem, "png",  w, h, dpi)
+    register_figure(output, paste0(p, "_dl"), obj_fun, stem, session,
+                    function() input[[paste0(p, "_w")]], h, function() input[[paste0(p, "_dpi")]])
   }
   register_export("v", volcano_obj, "volcano_plot")
   register_export("m", ma_obj, "ma_plot")
@@ -1438,6 +1507,9 @@ app_server <- function(input, output, session) {
   # register_export, get_expression and matrix_choices).
   gene_explorer_server(input, output, session, rv, de_classified, get_expression,
                        matrix_choices, register_export)
+
+  gsea_server(input, output, session, rv, organism, register_export, collect_style)
+  clusters_server(input, output, session, rv, de_classified, figure_matrix, matrix_choices, organism, register_export, collect_style)
 
   # PCA exports both panels: the scree plot is stacked underneath so one file
   # carries the full QC figure, hence the taller page.

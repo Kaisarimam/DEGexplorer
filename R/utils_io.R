@@ -13,6 +13,24 @@
 
 if (!exists("%||%")) `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
 
+#' The level most likely to be the reference: a control-like name when there is one.
+default_reference <- function(lv) {
+  k <- tolower(gsub("[^A-Za-z0-9]", "", lv))
+  hit <- c(which(k %in% c("control", "ctrl", "ctl", "wt", "wildtype", "untreated", "vehicle", "dmso", "mock", "nt", "ntc", "scramble",
+                          "scrambled", "shctrl", "sicontrol", "sham", "normal", "healthy", "baseline", "unstimulated", "parental")),
+           grep("^(control|ctrl|wildtype|untreated|vehicle|mock|dmso)|(control|ctrl)$", k))
+  if (length(hit)) lv[hit[1]] else lv[1]
+}
+
+#' Sort labels so that numbers inside them follow their value ("t2" before "t12").
+natural_sort <- function(x) {
+  x <- as.character(x)
+  pieces <- gregexpr("[0-9]+", x)
+  key <- x
+  regmatches(key, pieces) <- lapply(regmatches(x, pieces), function(p) formatC(as.numeric(p), width = 12, format = "f", digits = 0, flag = "0"))
+  x[order(tolower(key), x)]
+}
+
 # ---- generic delimited reader ----------------------------------------------
 
 #' Read a delimited text file, guessing the separator from the first line.

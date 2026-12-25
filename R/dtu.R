@@ -664,6 +664,78 @@ dtu_gene_count <- function(df, padj_cutoff = 0.05) {
   length(unique(df$parent_gene_id[!is.na(df$gene_padj) & df$gene_padj <= padj_cutoff]))
 }
 
+# ---- isoform switches ------------------------------------------------------------------
+
+#' Genes whose transcripts trade places between the two groups.
+#'
+#' A switch needs gene-level DTU (gene_padj <= padj_cutoff), one transcript whose share
+#' of the gene rises by at least `min_change` and one whose share falls by at least as
+#' much, with at least one of the two significant on its own. The transcripts with the
+#' largest rise and fall are reported. `main_changes` says whether the most used
+#' transcript is a different one in the target group.
+isoform_switches <- function(res, id, padj_cutoff = 0.05, min_change = 0.1) {
+  df <- res$results[[id]]
+  if (is.null(df) || !"delta_prop" %in% colnames(df)) stop("Isoform switches need a transcript-usage (DTU) result.")
+  empty <- data.frame(gene_id = character(0), gene_name = character(0), gene_padj = numeric(0), gains = character(0), gains_biotype = character(0),
+    gains_from = numeric(0), gains_to = numeric(0), loses = character(0), loses_biotype = character(0), loses_from = numeric(0), loses_to = numeric(0),
+    main_changes = logical(0), biotype_changes = logical(0), switch_size = numeric(0), stringsAsFactors = FALSE)
+  df <- df[!is.na(df$gene_padj) & df$gene_padj <= padj_cutoff & is.finite(df$delta_prop), , drop = FALSE]
+  if (!nrow(df)) return(empty)
+  p <- if ("stageR_tx_padj" %in% colnames(df)) df$stageR_tx_padj else df$padj
+  df$sig <- !is.na(p) & p <= padj_cutoff
+  nm <- function(d) { x <- d$transcript_name; ifelse(!is.na(x) & nzchar(x), x, d$gene_id) }
+  txt <- function(x) ifelse(is.na(x), "", x)
+  out <- lapply(split(df, df$parent_gene_id), function(d) {
+    u <- d[which.max(d$delta_prop), ]; l <- d[which.min(d$delta_prop), ]
+    if (u$delta_prop < min_change || l$delta_prop > -min_change || !(u$sig || l$sig)) return(NULL)
+    data.frame(gene_id = u$parent_gene_id, gene_name = txt(u$gene_name), gene_padj = u$gene_padj,
+      gains = nm(u), gains_biotype = txt(u$transcript_biotype), gains_from = u$prop_reference, gains_to = u$prop_target,
+      loses = nm(l), loses_biotype = txt(l$transcript_biotype), loses_from = l$prop_reference, loses_to = l$prop_target,
+      main_changes = which.max(d$prop_reference) != which.max(d$prop_target),
+      biotype_changes = nzchar(txt(u$transcript_biotype)) && nzchar(txt(l$transcript_biotype)) && u$transcript_biotype != l$transcript_biotype,
+      switch_size = u$delta_prop - l$delta_prop, stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, out)
+  if (is.null(out)) return(empty)
+  out <- out[order(-out$main_changes, -out$switch_size), ]; rownames(out) <- NULL
+  out
+}
+
+#' Switch table with readable headers and percentages, for the screen.
+isoform_switch_display <- function(s, res, id) {
+  cr <- res$contrasts[res$contrasts$id == id, ]; pc <- function(a, b) sprintf("%.0f%% \u2192 %.0f%%", 100 * a, 100 * b)
+  tx <- function(n, b) ifelse(nzchar(b), sprintf("%s (%s)", n, gsub("_", " ", b)), n)
+  data.frame(Gene = ifelse(nzchar(s$gene_name), s$gene_name, s$gene_id), `Gene FDR` = signif(s$gene_padj, 2),
+             `Used more` = tx(s$gains, s$gains_biotype), `Share` = pc(s$gains_from, s$gains_to),
+             `Used less` = tx(s$loses, s$loses_biotype), `Share ` = pc(s$loses_from, s$loses_to),
+             `Main transcript changes` = ifelse(s$main_changes, "yes", "no"), `Biotype changes` = ifelse(s$biotype_changes, "yes", "no"),
+             check.names = FALSE, stringsAsFactors = FALSE)
+}
+
+#' Change in transcript share against significance, with the switching genes labelled.
+make_switch_plot <- function(res, id, padj_cutoff = 0.05, min_change = 0.1, top_n = 15, style = default_style()) {
+  st <- resolve_style(style); df <- res$results[[id]]
+  p <- if ("stageR_tx_padj" %in% colnames(df)) df$stageR_tx_padj else df$padj
+  df$p <- ifelse(is.na(df$padj), 1, df$padj); df$neg <- -log10(pmax(df$p, 1e-300))
+  s <- isoform_switches(res, id, padj_cutoff, min_change)
+  sig <- !is.na(p) & p <= padj_cutoff & abs(df$delta_prop) >= min_change
+  df$class <- ifelse(df$parent_gene_id %in% s$gene_id & abs(df$delta_prop) >= min_change, "Isoform switch", ifelse(sig, "Usage changes", "Not significant"))
+  df <- df[is.finite(df$delta_prop), ]; df <- df[order(match(df$class, c("Not significant", "Usage changes", "Isoform switch"))), ]
+  top <- utils::head(s, top_n)
+  lab <- df[df$class == "Isoform switch" & df$parent_gene_id %in% top$gene_id, ]
+  nm <- function(d) ifelse(!is.na(d$transcript_name) & nzchar(d$transcript_name), d$transcript_name, d$gene_id)
+  lab$lab <- nm(lab); lab <- lab[lab$lab %in% c(top$gains, top$loses), ]
+  cr <- res$contrasts[res$contrasts$id == id, ]
+  g <- ggplot2::ggplot(df, ggplot2::aes(x = delta_prop, y = neg, colour = class)) +
+    ggplot2::geom_vline(xintercept = c(-min_change, min_change), linetype = "dashed", colour = "grey60", linewidth = st$line_width) +
+    ggplot2::geom_point(size = st$point_size, alpha = st$point_alpha) +
+    ggplot2::scale_colour_manual(values = c("Isoform switch" = "#B2182B", "Usage changes" = "#F4A582", "Not significant" = "#BFBFBF"), name = NULL) + deg_theme(st)
+  if (nrow(lab)) g <- g + gene_label_layer(lab, st, 30, mapping = ggplot2::aes(label = lab), show.legend = FALSE)
+  g + ggplot2::scale_x_continuous(labels = function(v) paste0(round(100 * v), "%")) +
+    ggplot2::labs(title = sprintf("Isoform switches: %d gene(s)", nrow(s)), subtitle = sprintf("%s vs %s", cr$target, cr$reference),
+                  x = "Change in the transcript's share of its gene", y = expression(bold(-log[10] ~ "adjusted " * italic(P))))
+}
+
 # ---- transcript usage plot -----------------------------------------------------------
 
 #' Genes of a DTU result for the plot picker, most significant first.

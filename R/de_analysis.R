@@ -47,6 +47,9 @@ engine_design_errors <- function(engine, covariates = character(0), types = list
     if (length(bad)) err <- c(err, sprintf("%s uses the name(s) %s internally; rename that variable.",
                                            if (engine == "dexseq") "DEXSeq" else "DRIMSeq", paste(bad, collapse = ", ")))
   }
+  if ((options$design_type %||% "groups") != "groups" && !engine %in% c("deseq2", "limma", "edger")) {
+    err <- c(err, "Interaction and time-course designs need DESeq2, limma-voom or edgeR (gene or transcript expression).")
+  }
   sh <- options$shrink
   if (identical(engine, "deseq2") && !is.null(sh) && sh %in% c("apeglm", "ashr") &&
       !requireNamespace(sh, quietly = TRUE)) {
@@ -261,7 +264,9 @@ de_default_options <- function() {
     limma_lfc = 0,
     edger_test = "ql", edger_robust = TRUE, edger_lfc = 0,
     # EBSeq
-    ebseq_maxround = 5
+    ebseq_maxround = 5,
+    # design: "groups" (target vs reference), "interaction" or "timecourse" (R/design_models.R)
+    design_type = "groups", modifier = "", time_var = "", spline_df = 3
   )
 }
 
@@ -336,13 +341,18 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
     stop("The ", names(DE_ENGINES)[DE_ENGINES == engine], " package is not installed. Run: ", miss)
   }
   covariates <- setdiff(if (is.null(covariates)) character(0) else covariates, main)
-  chk <- validate_design(sheet, included, main, covariates, types, contrasts)
+  model_design <- options$design_type %in% c("interaction", "timecourse")
+  spec <- if (model_design) design_spec(main, covariates, options, engine) else NULL
+  if (model_design) covariates <- setdiff(covariates, c(spec$modifier, spec$time))
+  chk <- if (model_design) validate_model_design(sheet, included, spec, types, contrasts) else
+    validate_design(sheet, included, main, covariates, types, contrasts)
   chk$errors <- c(chk$errors, engine_design_errors(engine, covariates, types, options))
   if (length(chk$errors)) stop(paste(chk$errors, collapse = "\n"))
 
-  vars <- c(covariates, main)
+  vars <- if (model_design) unique(c(covariates, spec$modifier, spec$time, main)) else c(covariates, main)
   cd <- design_coldata(sheet, included, vars, types)
   for (v in vars) if (is.factor(cd[[v]])) cd[[v]] <- droplevels(cd[[v]])
+  if (model_design) spec$nested <- dm_nested(cd, spec)
 
   notes <- chk$warnings
   mat <- counts[, cd$sample, drop = FALSE]
@@ -381,7 +391,8 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
 
   tick(0.05, sprintf("Filtering low-abundance %s", feat))
   flt <- filter_counts(mat, options$min_abundance, options$filter_mode, options$min_samples,
-                       options$min_proportion, group = cd[[main]], use_cpm = isTRUE(options$use_cpm))
+                       options$min_proportion, group = if (model_design) design_cells(cd, spec) else cd[[main]],
+                       use_cpm = isTRUE(options$use_cpm))
   mat <- mat[flt$keep, , drop = FALSE]
   if (nrow(mat) < 10) stop("Only ", nrow(mat), " ", feat, " pass the filter; loosen it.")
 
@@ -423,7 +434,7 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
                                 names(DE_ENGINES)[DE_ENGINES == engine]))
   }
 
-  out <- switch(engine,
+  out <- if (model_design) .run_model_design(engine, mat, cd, spec, types, contrasts, options, tick, lens) else switch(engine,
     deseq2 = .run_deseq2(mat, cd, main, covariates, types, contrasts, options, tick, lens),
     limma  = .run_limma(mat, cd, main, covariates, types, contrasts, options, tick),
     edger  = .run_edger(mat, cd, main, covariates, types, contrasts, options, tick, lens),
@@ -458,8 +469,8 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
   out_qc <- out$qc; out_notes <- out$notes; out$qc <- NULL; out$notes <- NULL
   c(out, list(
     kept = rownames(mat), n_input = nrow(counts), counts = mat,
-    formula = paste(deparse(design_formula(main, covariates)), collapse = ""),
-    filter = flt$description, notes = c(notes, out_notes), coldata = cd, main = main,
+    formula = if (model_design) design_label(spec) else paste(deparse(design_formula(main, covariates)), collapse = ""),
+    spec = spec, filter = flt$description, notes = c(notes, out_notes), coldata = cd, main = main,
     qc = c(qc, out_qc),
     covariates = covariates, contrasts = contrasts, settings = options,
     length_offset = !is.null(lens), lengths_used = lens,

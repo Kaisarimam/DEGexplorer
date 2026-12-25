@@ -47,7 +47,8 @@ label_controls <- function(p, default_title = "") {
     tags$summary(tags$strong("Titles & axis labels")),
     div(class = "ctl-block",
       textInput(paste0(p, "_title"), "Plot title", value = default_title),
-      textInput(paste0(p, "_subtitle"), "Subtitle", value = ""),
+      textInput(paste0(p, "_subtitle"), "Subtitle", value = "",
+                placeholder = if (p %in% c("v", "m")) "blank = the comparison; a space = none" else NULL),
       textInput(paste0(p, "_xlab"), "X-axis label", value = "",
                 placeholder = "leave blank for the default"),
       textInput(paste0(p, "_ylab"), "Y-axis label", value = "",
@@ -77,13 +78,13 @@ gene_select_controls <- function(p, default_mode = "top_n", default_n = 15) {
       uiOutput(paste0(p, "_paste_feedback"))),
     conditionalPanel(
       sprintf("input.%s_gene_mode == 'pathway'", p),
-      selectInput(paste0(p, "_pathway_term"), "Enriched term",
-                  choices = c("Run enrichment first" = "")))
+      selectizeInput(paste0(p, "_pathway_term"), "Gene set",
+                     choices = c("Run an enrichment, GSEA or clustering first" = "")))
   )
 }
 
 #' Export block (size / DPI / TIFF / PDF).
-export_controls <- function(p, w = 7, h = 6, note = NULL, png = FALSE) {
+export_controls <- function(p, w = 7, h = 6, note = NULL) {
   tagList(
     tags$hr(),
     tags$strong("Export (publication quality)"),
@@ -92,13 +93,8 @@ export_controls <- function(p, w = 7, h = 6, note = NULL, png = FALSE) {
       column(6, numericInput(paste0(p, "_w"), "Width (in)", w, min = 2, max = 30, step = 0.5)),
       column(6, numericInput(paste0(p, "_h"), "Height (in)", h, min = 2, max = 30, step = 0.5))),
     numericInput(paste0(p, "_dpi"), "Resolution (DPI)", 300, min = 72, max = 1200, step = 1),
-    if (png) fluidRow(
-      column(4, downloadButton(paste0(p, "_dl_tiff"), "TIFF", class = "btn-block")),
-      column(4, downloadButton(paste0(p, "_dl_pdf"), "PDF", class = "btn-block")),
-      column(4, downloadButton(paste0(p, "_dl_png"), "PNG", class = "btn-block")))
-    else fluidRow(
-      column(6, downloadButton(paste0(p, "_dl_tiff"), "TIFF", class = "btn-block")),
-      column(6, downloadButton(paste0(p, "_dl_pdf"), "PDF", class = "btn-block")))
+    figure_buttons(paste0(p, "_dl"), width = 6),
+    helpText(style = "font-size:.8em", "PDF and SVG are vector files for journals and Illustrator; PNG and TIFF are images.")
   )
 }
 
@@ -109,7 +105,20 @@ app_ui <- function() {
     theme = shinythemes::shinytheme("flatly"),
     shinyjs::useShinyjs(),
     tags$head(tags$style(HTML("
-      .btn-block{width:100%;margin-bottom:4px}
+      .btn-block{width:100%;margin-bottom:4px;white-space:normal}
+      .dex-title{font-size:26px;margin:14px 0 12px}
+      .dex-title span{font-weight:300;color:#556;font-size:.72em}
+      .nav-tabs>li>a{padding:9px 12px}
+      .btn-file{padding-left:11px;padding-right:11px}
+      .selectize-control.single .selectize-input{padding-right:26px}
+      .selectize-input>.item{overflow-wrap:anywhere}
+      code{white-space:normal;overflow-wrap:anywhere}
+      @media (min-width:768px){   /* the sidebar scrolls by itself, so figures stay in view while settings change */
+        .dex-layout>.row{display:flex}
+        .dex-layout>.row>.col-sm-3>.well{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow-y:auto;overflow-x:hidden;margin-bottom:8px}}
+      @media (min-width:768px) and (max-width:1250px){
+        .dex-layout>.row>.col-sm-3{width:31%}.dex-layout>.row>.col-sm-9{width:69%}
+        .dex-layout .well{padding:14px 12px}.nav-tabs>li>a{padding:8px 9px;font-size:.94em}}
       .well{background:#f7f9fa}
       h4.section{margin-top:6px;color:#2c3e50}
       details{margin:8px 0;border:1px solid #dfe5ea;border-radius:4px;padding:6px 9px;background:#fff}
@@ -121,7 +130,10 @@ app_ui <- function() {
       .note-err{color:#a4372a;background:#fdecea;border-left:4px solid #e0796b;padding:8px 12px;margin:8px 0;border-radius:3px}
       .status-pill{display:inline-block;padding:2px 9px;border-radius:11px;font-size:.8em;margin-right:5px}
       .pill-ok{background:#d6f0e0;color:#1d6f42}.pill-no{background:#f2d7d3;color:#a4372a}
-      table.dataTable td{word-break:break-word;vertical-align:top}
+      table.dataTable td{overflow-wrap:break-word;vertical-align:top}
+      table.dataTable td.nowrap{white-space:nowrap;word-break:normal}
+      .view-switch .form-group{margin-bottom:2px}
+      .fig-buttons .btn{padding-left:6px;padding-right:6px}
       table.dataTable td.gene-col{max-width:280px;min-width:170px}
       table.dataTable th.dt-head-nowrap{white-space:nowrap}
       details.gene-cell{margin:0;border:none;padding:0;background:transparent}
@@ -134,11 +146,11 @@ app_ui <- function() {
         font-size:.86em;line-height:1.45;background:#f7f9fa;border:1px solid #e3e8ec;border-radius:3px}
       .gene-cell-plain{font-size:.9em}
     "))),
-    titlePanel(div(strong("DEGexplorer"),
-                   span(" \u2014 differential expression, pathways & gene intelligence",
-                        style = "font-weight:300;color:#556;font-size:.8em;"))),
+    titlePanel(div(class = "dex-title", strong("DEGexplorer"), span(" RNA-seq differential expression, pathways and genes")),
+               windowTitle = "DEGexplorer"),
 
-    sidebarLayout(
+    hosting_notice(),
+    div(class = "dex-layout", sidebarLayout(
       sidebarPanel(
         width = 3,
         h4("Significance thresholds", class = "section"),
@@ -147,6 +159,7 @@ app_ui <- function() {
         numericInput("lfc_cutoff", "|log2 fold change| \u2265", 1, min = 0, max = 20, step = 0.1),
         numericInput("basemean_cutoff", "Minimum mean expression", 0, min = 0, step = 10),
         uiOutput("threshold_summary"),
+        uiOutput("cmp_switch_ui"),
         tags$details(open = NA,
           tags$summary(tags$strong("Organism")),
           selectInput("organism", NULL, organism_choices()),
@@ -223,6 +236,7 @@ app_ui <- function() {
           h4("PCA & scree", class = "section"),
           selectInput("p_matrix", "Expression source", choices = NULL),
           selectInput("p_norm", "Normalisation", choices = NORM_METHODS, selected = "logcpm"),
+          batch_controls("p"),
           numericInput("p_ntop", "Most variable genes to use", 500, min = 10, max = 50000, step = 100),
           checkboxInput("p_scale_genes", "Scale genes to unit variance", FALSE),
           fluidRow(
@@ -246,7 +260,7 @@ app_ui <- function() {
                                    "ALL genes in the matrix" = "all_genes",
                                    "Select genes (searchable)" = "dropdown",
                                    "Paste my own list" = "user_list",
-                                   "Genes from an enriched pathway" = "pathway")),
+                                   "Genes from a gene set or cluster" = "pathway")),
           conditionalPanel("input.h_gene_mode == 'top_n'",
             numericInput("h_top_n", "How many (N)", 30, min = 2, max = 2000)),
           conditionalPanel("input.h_gene_mode == 'all_genes'",
@@ -261,10 +275,11 @@ app_ui <- function() {
             textAreaInput("h_gene_paste", "Paste gene list", rows = 4),
             uiOutput("h_paste_feedback")),
           conditionalPanel("input.h_gene_mode == 'pathway'",
-            selectInput("h_pathway_term", "Enriched term", choices = c("Run enrichment first" = ""))),
+            selectizeInput("h_pathway_term", "Gene set", choices = c("Run an enrichment, GSEA or clustering first" = ""))),
           tags$hr(),
           selectInput("h_matrix", "Expression source", choices = NULL),
           selectInput("h_norm", "Normalisation", choices = NORM_METHODS, selected = "logcpm"),
+          batch_controls("h"),
           selectInput("h_reference", "Control / reference group (drawn on the LEFT)", choices = NULL),
           checkboxInput("h_scale_rows", "Row Z-score", TRUE),
           fluidRow(
@@ -286,11 +301,14 @@ app_ui <- function() {
           export_controls("h", w = 7.5, h = 8)),
 
         conditionalPanel("input.tabs == 'enrich'",
-          h4("Enrichment", class = "section"),
+          h4("Over-representation (ORA)", class = "section"),
           radioButtons("e_gene_source", "Gene set",
                        choices = c("Up-regulated DEGs" = "up",
                                    "Down-regulated DEGs" = "down",
-                                   "All DEGs (up + down)" = "all")),
+                                   "All DEGs (up + down)" = "all",
+                                   "A cluster (Clusters tab)" = "cluster")),
+          conditionalPanel("input.e_gene_source == 'cluster'",
+            selectInput("e_cluster", NULL, choices = c("Find clusters first" = ""))),
           conditionalPanel("input.e_gene_source == 'all'",
             checkboxInput("e_split", "Separate Up / Down panels", TRUE)),
           selectInput("e_database", "Database", choices = ENRICH_DATABASES),
@@ -308,6 +326,10 @@ app_ui <- function() {
           export_controls("e", w = 8, h = 7),
           downloadButton("e_dl_csv", "Results table (CSV)", class = "btn-block"),
           downloadButton("e_dl_xlsx", "Results table (Excel)", class = "btn-block")),
+
+        conditionalPanel("input.tabs == 'gsea'", gsea_sidebar_ui()),
+
+        conditionalPanel("input.tabs == 'clusters'", clusters_sidebar_ui()),
 
         conditionalPanel("input.tabs == 'gallery'",
           h4("Enrichment gallery", class = "section"),
@@ -403,7 +425,7 @@ app_ui <- function() {
                              choices = c("Arial / Helvetica" = "sans", "Times" = "serif"))))),
           label_controls("x", ""),
           style_controls("x", label_size = 3, point_size = 1.6),
-          export_controls("x", w = 8, h = 6, png = TRUE,
+          export_controls("x", w = 8, h = 6,
                           note = "Width and height follow the figure type until you change them."),
           tags$hr(),
           tags$strong("Tables"),
@@ -527,7 +549,7 @@ app_ui <- function() {
           tabPanel("Analysis", value = "analysis", br(), analysis_tab_ui()),
 
           tabPanel("Volcano", value = "volcano", br(),
-            plotOutput("volcano_plot", height = "640px"),
+            plot_with_views("v", "volcano_plot", "640px"),
             hr(), h4("Significant genes"), DT::DTOutput("volcano_table"),
             fluidRow(
               column(3, downloadButton("v_dl_table", "Significant genes (CSV)", class = "btn-block")),
@@ -536,16 +558,17 @@ app_ui <- function() {
             helpText("Downloads use the sidebar thresholds for the Status column; the full lists keep every tested gene at full precision.")),
 
           tabPanel("MA", value = "ma", br(),
-            plotOutput("ma_plot", height = "640px"),
+            plot_with_views("m", "ma_plot", "640px"),
             hr(), h4("Significant genes"), DT::DTOutput("ma_table")),
 
           tabPanel("Scatter", value = "scatter", br(),
             uiOutput("scatter_note"),
-            plotOutput("scatter_plot", height = "680px")),
+            plot_with_views("s", "scatter_plot", "680px")),
 
           tabPanel("PCA", value = "pca", br(),
             uiOutput("pca_note"),
-            plotOutput("pca_plot", height = "520px"),
+            uiOutput("pca_batch_note"),
+            plot_with_views("p", "pca_plot", "520px"),
             hr(), h4("Scree plot"),
             plotOutput("scree_plot", height = "400px"),
             hr(), h4("Variance explained"), DT::DTOutput("pca_table")),
@@ -554,12 +577,24 @@ app_ui <- function() {
             uiOutput("heatmap_note"),
             plotOutput("heatmap_plot", height = "760px")),
 
-          tabPanel("Gene explorer", value = "genes", br(), gene_explorer_tab_ui()),
+          tabPanel("Clusters", value = "clusters", br(), clusters_tab_ui()),
 
-          tabPanel("Enrichment", value = "enrich", br(),
+          navbarMenu("Genes",
+          tabPanel("Gene explorer", value = "genes", br(), gene_explorer_tab_ui()),
+          tabPanel("Gene intelligence", value = "geneinfo", br(),
+            uiOutput("gene_report_note"),
+            h4("Genes & resources"),
+            helpText("Every link opens in a new tab. Build the report for a combined, downloadable dossier."),
+            DT::DTOutput("gene_link_table"),
+            hr(), h4("Report preview"), uiOutput("gene_report_preview"))),
+
+          navbarMenu("Enrichment",
+          tabPanel("Over-representation (ORA)", value = "enrich", br(),
             uiOutput("enrich_pkg_note"),
             h4("Enriched terms"), DT::DTOutput("enrich_table"),
             hr(), uiOutput("enrich_plot_ui")),
+
+          tabPanel("GSEA", value = "gsea", br(), gsea_tab_ui()),
 
           tabPanel("Enrichment gallery", value = "gallery", br(),
             uiOutput("gallery_status"),
@@ -569,16 +604,9 @@ app_ui <- function() {
               column(8, h4(textOutput("gallery_table_title", inline = TRUE))),
               column(4, radioButtons("x_table_scope", NULL, inline = TRUE,
                                      choices = c("Significant" = "sig", "All terms" = "all")))),
-            DT::DTOutput("gallery_table")),
-
-          tabPanel("Gene intelligence", value = "geneinfo", br(),
-            uiOutput("gene_report_note"),
-            h4("Genes & resources"),
-            helpText("Every link opens in a new tab. Build the report for a combined, downloadable dossier."),
-            DT::DTOutput("gene_link_table"),
-            hr(), h4("Report preview"), uiOutput("gene_report_preview"))
+            DT::DTOutput("gallery_table")))
         )
       )
-    )
+    ))
   )
 }

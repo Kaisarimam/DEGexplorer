@@ -1,3 +1,40 @@
+# DEGexplorer 1.1.0
+
+## New analyses
+- Interactions: test whether the effect of one factor differs between the levels of
+  another (for example, drug response in knockout against wild type), with DESeq2,
+  limma-voom or edgeR, on genes or transcripts. Effects within one level come from
+  the same model.
+- Time courses: expression modelled as a natural spline over time. Test for change
+  over time, for time profiles that differ between groups, or for any difference.
+  Time points such as `0h`, `6h` and `24h` are read as numbers.
+- Expression profiles across time points or factor combinations, for any gene.
+- Gene set enrichment analysis (GSEA) on the full ranked gene list with fgsea: GO, KEGG,
+  MSigDB or your own GMT file, with NES plots, running-score plots, leading-edge
+  genes and an R script that repeats the run.
+- Clusters tab: k-means on expression profiles, with help for choosing k, and WGCNA
+  co-expression modules with module-trait correlations. Every cluster can be tested
+  for enrichment or sent to the other plots.
+- Isoform switches: genes where one transcript takes over from another, called from
+  the DTU results, with a table, a plot and biotype changes.
+
+## Figures and interface
+- Interactive volcano, MA, scatter and PCA plots: hover, zoom, and click a gene to see
+  its expression.
+- Batch effects can be removed for the PCA, heatmap and clusters (limma
+  removeBatchEffect or ComBat-seq). The statistical tests never use these values.
+- Every figure downloads as PDF, SVG, PNG or TIFF.
+- Switch between the comparisons of a run from the sidebar, on any tab.
+- Tabs are grouped under Genes and Enrichment. Groups and time points are listed in
+  their natural order, and control-like groups are chosen as the reference.
+- The app can run on a public server (hosted mode, `Dockerfile`, `deploy/`).
+
+## Fixes
+- Transcript biotypes from a GTF or a transcript-to-gene table were lost on loading.
+- The scatter plot and heatmap start with the two groups that were compared.
+- The app names the missing packages when it can't start.
+- Text in enrichment tables is escaped, and zip uploads are checked before unpacking.
+
 # DEGexplorer 1.0.0
 
 First public release.

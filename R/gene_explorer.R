@@ -74,7 +74,7 @@ group_means <- function(expr, meta, group_col = "condition") {
   smp <- intersect(colnames(expr), meta$sample)
   g <- as.character(meta[[group_col]][match(smp, meta$sample)])
   g[is.na(g) | !nzchar(g)] <- "(no group)"
-  lv <- unique(g[order(g)])
+  lv <- natural_sort(unique(g))
   out <- vapply(lv, function(l) rowMeans(expr[, smp[g == l], drop = FALSE], na.rm = TRUE),
                 numeric(nrow(expr)))
   if (!is.matrix(out)) out <- matrix(out, ncol = length(lv), dimnames = list(rownames(expr), lv))
@@ -131,7 +131,7 @@ gene_bar_plot <- function(expr, meta, genes, catalog, d = NULL, group_col = "con
   if (!length(smp)) smp <- colnames(expr)
   grp <- as.character(meta[[group_col]][match(smp, meta$sample)])
   grp[is.na(grp) | !nzchar(grp)] <- "(no group)"
-  ord <- smp[order(grp, smp)]
+  ord <- smp[order(match(grp, natural_sort(unique(grp))), smp)]
 
   lab <- function(g) {
     s <- catalog$symbol[match(g, catalog$gene_id)]
@@ -149,9 +149,10 @@ gene_bar_plot <- function(expr, meta, genes, catalog, d = NULL, group_col = "con
     stringsAsFactors = FALSE)))
   df$gene <- factor(df$gene, levels = lab(genes))
   df$sample <- factor(df$sample, levels = ord)
+  df$group <- factor(df$group, levels = natural_sort(unique(grp)))
   if (log_scale) df$value <- log2(pmax(df$value, 0) + 1)
   ylab_default <- if (log_scale) sprintf("log2(%s + 1)", value_label) else value_label
-  pal <- stats::setNames(group_palette(length(unique(grp))), sort(unique(grp)))
+  pal <- stats::setNames(group_palette(length(unique(grp))), natural_sort(unique(grp)))
 
   if (identical(layout, "groups")) {
     sm <- stats::aggregate(value ~ gene + group, df, function(v)
@@ -197,7 +198,7 @@ gene_explorer_sidebar_ui <- function() {
       checkboxInput("ge_points", "Show the samples as points", TRUE)),
     label_controls("ge", "Gene expression"),
     style_controls("ge"),
-    export_controls("ge", w = 8, h = 5, png = TRUE))
+    export_controls("ge", w = 8, h = 5))
 }
 
 gene_explorer_tab_ui <- function() {
@@ -278,6 +279,11 @@ gene_explorer_server <- function(input, output, session, rv, de_classified, get_
     updateSelectizeInput(session, "ge_gene", choices = ch, selected = first, server = TRUE)
   })
 
+  # A gene clicked in an interactive plot
+  observeEvent(rv$goto_gene, {
+    updateSelectizeInput(session, "ge_gene", choices = gene_choices(), selected = rv$goto_gene$id, server = TRUE)
+  })
+
   expr <- reactive({
     src <- input$ge_source
     validate(need(!is.null(src) && nzchar(src),
@@ -286,7 +292,7 @@ gene_explorer_server <- function(input, output, session, rv, de_classified, get_
              error = function(e) validate(need(FALSE, conditionMessage(e))))
   })
   value_label <- reactive({
-    if (identical(input$ge_source, "supplied")) return("Supplied normalised values")
+    if (identical(input$ge_source, "supplied")) return(rv$norm_label %||% "Supplied normalised values")
     nm <- names(NORM_METHODS)[match(input$ge_method %||% "deseq2", NORM_METHODS)]
     if (is.na(nm)) "Expression" else nm
   })

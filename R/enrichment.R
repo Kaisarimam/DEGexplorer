@@ -185,8 +185,19 @@ fetch_msigdbr_cached <- function(collection, subcollection_options = NULL, speci
 
 pretty_msigdb_name <- function(x) {
   x <- gsub("^(HALLMARK_|REACTOME_|WP_|GOBP_|GOMF_|GOCC_|BIOCARTA_|PID_)", "", x)
-  x <- gsub("_", " ", x)
-  tools::toTitleCase(tolower(x))
+  # Sentence case, but gene names and abbreviations keep their capitals: "E2F targets"
+  caps <- c("DNA", "RNA", "MYC", "KRAS", "WNT", "TNF", "TNFA", "TGF", "AKT", "MTOR", "MAPK", "ERK", "EGFR", "VEGF", "HIPPO",
+            "NOTCH", "STAT", "JAK", "UV", "ATP", "ADP", "GTP", "NADPH", "NAD", "TCA", "ER", "GPCR", "TCR", "BCR", "TLR", "MHC", "HIV", "HCMV", "SARS", "COV", "ROS",
+            "TP", "RHO", "RAS", "RAF", "PI", "AMPK", "CREB", "GABA", "NMDA", "FGFR", "IGF", "PDGF", "INSR", "KIT", "ALK", "RET", "PTEN", "RUNX", "SUMO", "APC", "NK")
+  one <- function(w) {
+    keep <- grepl("[0-9]", w) | w %in% caps
+    own <- c(MRNA = "mRNA", RRNA = "rRNA", TRNA = "tRNA", NCRNA = "ncRNA", MIRNA = "miRNA", LNCRNA = "lncRNA", GTPASE = "GTPase", GTPASES = "GTPases", ATPASE = "ATPase", NFKB = "NF-kB")
+    mixed <- w %in% names(own); w[mixed] <- own[w[mixed]]; keep <- keep | mixed
+    w[!keep] <- tolower(w[!keep])
+    if (length(w) && !keep[1]) substr(w[1], 1, 1) <- toupper(substr(w[1], 1, 1))
+    paste(w, collapse = " ")
+  }
+  vapply(strsplit(x, "_", fixed = TRUE), one, "")
 }
 
 msigdb_term2gene <- function(database, species = "Homo sapiens") {
@@ -462,7 +473,7 @@ enrich_top_df <- function(enrich_result, top_n) {
   df <- as.data.frame(enrich_result)
   if (!nrow(df)) return(df)
   df <- head(df[order(df$p.adjust), ], top_n)
-  df$GeneRatioNum <- vapply(df$GeneRatio, function(x) eval(parse(text = x)), numeric(1))
+  df$GeneRatioNum <- ratio_to_numeric(df$GeneRatio)
   df
 }
 
@@ -503,7 +514,7 @@ split_enrich_df <- function(res_up, res_down, top_n) {
     df <- as.data.frame(r)
     if (!nrow(df)) return(NULL)
     df <- head(df[order(df$p.adjust), ], top_n)
-    df$GeneRatioNum <- vapply(df$GeneRatio, function(x) eval(parse(text = x)), numeric(1))
+    df$GeneRatioNum <- ratio_to_numeric(df$GeneRatio)
     df$Direction <- d
     df$row_key <- paste(d, df$Description, sep = "\r")
     df

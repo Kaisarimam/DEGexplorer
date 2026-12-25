@@ -47,7 +47,9 @@ make_pca_plot <- function(pca_res, meta, colour_by = "condition", shape_by = NUL
                    y = scores[[paste0("PC", pc_y)]],
                    stringsAsFactors = FALSE)
   idx <- match(df$sample, meta$sample)
-  for (cl in setdiff(colnames(meta), "sample")) df[[cl]] <- meta[[cl]][idx]
+  for (cl in setdiff(colnames(meta), "sample")) {   # legends in natural order: t2 before t12
+    v <- as.character(meta[[cl]][idx]); df[[cl]] <- factor(v, levels = natural_sort(unique(v[!is.na(v)])))
+  }
 
   has_colour <- !is.null(colour_by) && colour_by %in% colnames(df)
   has_shape  <- !is.null(shape_by) && shape_by %in% colnames(df) && !identical(shape_by, "(none)")
@@ -61,7 +63,7 @@ make_pca_plot <- function(pca_res, meta, colour_by = "condition", shape_by = NUL
     deg_theme(st)
 
   if (has_colour) {
-    lv <- unique(stats::na.omit(df[[colour_by]]))
+    lv <- levels(df[[colour_by]])
     p <- p + ggplot2::scale_colour_manual(values = stats::setNames(group_palette(length(lv), palette), lv),
                                           name = colour_by)
   }
@@ -175,9 +177,9 @@ order_samples_by_group <- function(samples, meta, reference = NULL,
   grp[is.na(grp)] <- "ungrouped"
   levels_present <- unique(grp)
   if (!is.null(reference) && reference %in% levels_present) {
-    lev <- c(reference, sort(setdiff(levels_present, reference)))
+    lev <- c(reference, natural_sort(setdiff(levels_present, reference)))
   } else {
-    lev <- sort(levels_present)
+    lev <- natural_sort(levels_present)
   }
   ord <- order(factor(grp, levels = lev), samples)
   samples[ord]
@@ -246,7 +248,8 @@ make_heatmap <- function(gene_ids, expr, meta, de = NULL,
   ab <- intersect(annotate_by, colnames(meta))
   ann_col <- NULL
   if (length(ab)) {
-    ann_col <- as.data.frame(meta[match(ordered_samples, meta$sample), ab, drop = FALSE])
+    ann_col <- as.data.frame(lapply(meta[match(ordered_samples, meta$sample), ab, drop = FALSE], function(v) {
+      v <- as.character(v); factor(v, levels = natural_sort(unique(v[!is.na(v)]))) }), check.names = FALSE)
     rownames(ann_col) <- ordered_samples
   }
 

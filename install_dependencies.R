@@ -9,12 +9,14 @@ args <- commandArgs(trailingOnly = TRUE)
 full <- "--all" %in% args
 
 required <- c("shiny", "ggplot2", "ggrepel", "pheatmap", "DT", "readr",
-              "RColorBrewer", "matrixStats")
-recommended <- c("shinyjs", "colourpicker", "shinythemes", "openxlsx",
-                 "gridExtra", "jsonlite", "curl", "viridisLite", "zip", "png")
+              "RColorBrewer", "matrixStats", "shinyjs", "colourpicker", "shinythemes")
+# plotly: interactive plots; svglite: SVG with editable text
+recommended <- c("plotly", "svglite", "openxlsx", "gridExtra", "jsonlite", "curl", "viridisLite", "zip", "png", "cluster")
 # DESeq2, limma, edgeR and EBSeq are the Analysis-tab engines (limma-voom also uses edgeR)
 bioc <- c("clusterProfiler", "org.Hs.eg.db", "enrichplot", "pathview",
+          "fgsea", "GO.db",   # gene set enrichment analysis
           "DESeq2", "limma", "edgeR", "EBSeq", "apeglm",
+          "sva", "WGCNA",   # ComBat-seq batch views; co-expression modules
           "stageR",   # stage-wise testing for transcript-level analysis
           "DEXSeq", "DRIMSeq", "satuRn")   # transcript usage (DTU); edgeR / limma diffSplice need nothing extra
 # Other organisms: install that organism's OrgDb for GO / KEGG enrichment, e.g.

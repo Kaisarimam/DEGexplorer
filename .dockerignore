@@ -1,0 +1,10 @@
+.git
+.github
+docs
+man
+data-raw
+tests
+rsconnect
+deploy
+Rplots.pdf
+*.tgz
