@@ -415,8 +415,7 @@ format_enrich_numbers <- function(df) {
     df[[cl]] <- round(suppressWarnings(as.numeric(df[[cl]])), 3)
   }
   for (cl in intersect(colnames(df), c("pvalue", "p.adjust", "qvalue"))) {
-    v <- suppressWarnings(as.numeric(df[[cl]]))
-    df[[cl]] <- ifelse(is.na(v), NA_character_, formatC(v, format = "e", digits = 2))
+    df[[cl]] <- signif(suppressWarnings(as.numeric(df[[cl]])), 3)
   }
   df
 }

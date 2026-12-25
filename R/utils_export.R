@@ -283,16 +283,22 @@ deg_display_table <- function(df, digits = 3) {
     `Ensembl ID`    = df$gene_id,
     `Mean expr.`    = round(df$baseMean, 1),
     `log2 FC`       = round(df$log2FoldChange, digits),
-    `P value`       = ifelse(is.na(df$pvalue), NA_character_,
-                             formatC(df$pvalue, format = "e", digits = 2)),
-    `adj. P`        = ifelse(is.na(df$padj), NA_character_,
-                             formatC(df$padj, format = "e", digits = 2)),
+    `P value`       = signif(df$pvalue, 3),
+    `adj. P`        = signif(df$padj, 3),
     Status          = as.character(df$status),
     check.names = FALSE, stringsAsFactors = FALSE
   )
   out <- out[order(df$padj, na.last = TRUE), , drop = FALSE]
   rownames(out) <- NULL
   out
+}
+
+#' Column definition that shows p-values in scientific notation. The column itself stays
+#' numeric, so sorting and filtering work on the value and not on its text.
+p_value_columns <- function(t) {
+  i <- which(vapply(t, is.numeric, NA) & colnames(t) %in% c("P value", "adj. P", "pvalue", "p.adjust", "qvalue", "padj", "Gene FDR"))
+  list(targets = as.list(unname(i) - 1L), render = DT::JS(
+    "function(d, type) { return type === 'display' && d !== null && d !== '' ? Number(d).toExponential(2).replace(/e([+-])(\\d)$/, 'e$10$2') : d; }"))
 }
 
 #' Timestamped filename helper.

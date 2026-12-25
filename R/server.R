@@ -407,7 +407,7 @@ app_server <- function(input, output, session) {
     msgs <- list(
       if (!is.na(g)) span(sprintf("Ids look like %s.", ORGANISMS[[g]]$label))
       else if (!is.null(rv$de)) span("The ids do not say which organism this is; set it here."),
-      if (!is.null(m <- organism_orgdb_missing(o))) span(" GO / KEGG need ", tags$code(if (startsWith(m, "BiocManager")) m else "an OrgDb package"), "."))
+      if (!is.null(m <- organism_orgdb_missing(o))) span(" GO / KEGG need ", tags$code(if (startsWith(m, "BiocManager")) m else "an OrgDb package", .noWS = "outside"), "."))
     msgs <- Filter(Negate(is.null), msgs)
     if (!length(msgs)) return(NULL)
     div(style = "font-size:.82em;color:#42525f", msgs)
@@ -692,8 +692,9 @@ app_server <- function(input, output, session) {
     output$p_clicked <- renderUI(helpText("Hover for the sample's details, drag to zoom, double-click to reset."))
   }
   output$volcano_table <- DT::renderDT({
-    DT::datatable(deg_display_table(significant_degs(de_classified())),
-                  options = list(pageLength = 10, scrollX = TRUE), rownames = FALSE)
+    t <- deg_display_table(significant_degs(de_classified()))
+    DT::datatable(t, rownames = FALSE, selection = "none",
+                  options = list(pageLength = 10, scrollX = TRUE, columnDefs = list(p_value_columns(t))))
   })
   output$v_dl_table <- downloadHandler(
     filename = function() stamp_name("significant_genes", "csv"),
@@ -726,8 +727,9 @@ app_server <- function(input, output, session) {
   })
   output$ma_plot <- renderPlot(ma_obj())
   output$ma_table <- DT::renderDT({
-    DT::datatable(deg_display_table(significant_degs(de_classified())),
-                  options = list(pageLength = 10, scrollX = TRUE), rownames = FALSE)
+    t <- deg_display_table(significant_degs(de_classified()))
+    DT::datatable(t, rownames = FALSE, selection = "none",
+                  options = list(pageLength = 10, scrollX = TRUE, columnDefs = list(p_value_columns(t))))
   })
 
   # =========================================================================
@@ -1014,13 +1016,15 @@ app_server <- function(input, output, session) {
                   "No enrichment results yet \u2014 choose your options and press Run enrichment."))
     gene_cols <- which(colnames(df) %in% ENRICH_GENE_COLS) - 1L
     DT::datatable(
-      df, escape = -(gene_cols + 1L), rownames = FALSE,
+      df, escape = -(gene_cols + 1L), rownames = FALSE, selection = "none",
       colnames = enrich_table_colnames(df),
       options = list(
         pageLength = 10, scrollX = TRUE, autoWidth = FALSE,
         columnDefs = list(
           list(targets = as.list(gene_cols), className = "gene-col", orderable = FALSE),
-          list(targets = "_all", className = "dt-head-nowrap"))
+          list(targets = as.list(which(colnames(df) == "Description") - 1L), className = "desc-col"),
+          list(targets = as.list(setdiff(seq_along(df) - 1L, c(gene_cols, which(colnames(df) == "Description") - 1L))), className = "nowrap"),
+          p_value_columns(df), list(targets = "_all", className = "dt-head-nowrap"))
       ))
   })
 
@@ -1042,9 +1046,10 @@ app_server <- function(input, output, session) {
   })
 
   output$enrich_plot_ui <- renderUI({
+    req(!is.null(rv$enrich_single) || !is.null(rv$enrich_up) || !is.null(rv$enrich_down))
     h <- if (isTRUE(rv$enrich_split)) 880 else 620
     if (input$e_plot_type %in% c("cnet", "heat")) h <- max(h, 720)
-    plotOutput("enrich_plot", height = paste0(h, "px"))
+    tagList(plotOutput("enrich_plot", height = paste0(h, "px")), hr())
   })
   output$enrich_plot <- renderPlot(enrich_plot_obj())
 
@@ -1341,12 +1346,14 @@ app_server <- function(input, output, session) {
     df <- format_enrich_numbers(df)
     df$geneID <- collapsible_gene_cell(df$geneID)
     gene_col <- which(colnames(df) == "geneID") - 1L
-    DT::datatable(df, escape = -(gene_col + 1L), rownames = FALSE,
+    DT::datatable(df, escape = -(gene_col + 1L), rownames = FALSE, selection = "none",
       colnames = sub("^geneID$", "Genes", enrich_table_colnames(df)),
       options = list(pageLength = 10, scrollX = TRUE, autoWidth = FALSE,
         columnDefs = list(
           list(targets = as.list(gene_col), className = "gene-col", orderable = FALSE),
-          list(targets = "_all", className = "dt-head-nowrap"))))
+          list(targets = as.list(which(colnames(df) == "Description") - 1L), className = "desc-col"),
+          list(targets = as.list(setdiff(seq_along(df) - 1L, c(gene_col, which(colnames(df) == "Description") - 1L))), className = "nowrap"),
+          p_value_columns(df), list(targets = "_all", className = "dt-head-nowrap"))))
   })
 
   # One workbook, one sheet per database (CSV of everything without openxlsx).

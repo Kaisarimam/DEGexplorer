@@ -97,7 +97,7 @@ gsea_server <- function(input, output, session, rv, organism, register_export, c
     note <- if (length(miss)) div(class = "note-warn", if (all(startsWith(miss, "#"))) paste(sub("^# ", "", miss), collapse = " ") else
       tagList(strong("Not installed. Run:"), tags$pre(paste(miss, collapse = "\n"))))
     g <- rv$gsea
-    if (is.null(g)) return(tagList(note, if (is.null(note)) div(class = "note-warn", "Choose gene sets in the sidebar and press ", strong("Run GSEA"), ".")))
+    if (is.null(g)) return(tagList(note, if (is.null(note)) div(class = "note-warn", "Choose gene sets in the sidebar and press ", strong("Run GSEA", .noWS = "outside"), ".")))
     n <- g$table$p.adjust <= (input$gs_cutoff %||% 0.05)
     tagList(note, div(class = "note-ok", sprintf("%s: %s genes ranked by %s; %s sets tested, %d up and %d down at adjusted p \u2264 %g. fgsea %s, seed %s.",
       names(c(ENRICH_DATABASES, CUSTOM_DATABASE))[match(g$database, c(ENRICH_DATABASES, CUSTOM_DATABASE))], format(g$n_ranked, big.mark = ","), g$rank_label, format(nrow(g$table), big.mark = ","),
@@ -134,7 +134,8 @@ gsea_server <- function(input, output, session, rv, organism, register_export, c
     DT::datatable(t, escape = -(gc + 1L), rownames = FALSE, selection = "single", colnames = cn,
                   options = list(pageLength = 10, scrollX = TRUE, autoWidth = FALSE, columnDefs = list(
                     list(targets = as.list(gc), className = "gene-col", orderable = FALSE), list(targets = as.list(nw), className = "nowrap"),
-                    list(targets = "_all", className = "dt-head-nowrap"))))
+                    list(targets = as.list(which(colnames(t) == "Description") - 1L), className = "desc-col"),
+                    p_value_columns(t), list(targets = "_all", className = "dt-head-nowrap"))))
   })
   observeEvent(input$gs_table_rows_selected, {
     g <- rv$gsea; id <- tab()$ID[input$gs_table_rows_selected]; t <- utils::head(g$table, 2000)
@@ -142,6 +143,7 @@ gsea_server <- function(input, output, session, rv, organism, register_export, c
     if (!id %in% t$ID) t <- rbind(g$table[g$table$ID == id, ], t)
     updateSelectizeInput(session, "gs_terms", server = TRUE, selected = id, choices = stats::setNames(t$ID, sprintf("%s (NES %.2f)", t$Description, t$NES)))
     updateSelectInput(session, "gs_plot", selected = "running")
+    shinyjs::runjs("document.getElementById('gs_plot_ui').scrollIntoView({behavior: 'smooth', block: 'center'});")   # the figure is above the table
   })
   output$gs_dl_csv <- downloadHandler(filename = function() stamp_name(paste0("gsea_", rv$gsea$database %||% "results"), "csv"),
                                       content = function(f) utils::write.csv(tab(), f, row.names = FALSE))
@@ -284,13 +286,13 @@ clusters_server <- function(input, output, session, rv, de_classified, figure_ma
   output$cl_note <- renderUI({
     if (is.null(rv$counts) && is.null(rv$norm_supplied)) return(div(class = "note-warn", "Clustering needs an expression matrix: run an analysis, or load one on the Data tab."))
     cl <- rv$clusters
-    if (is.null(cl)) return(div(class = "note-warn", "Choose the genes and press ", strong("Find clusters"), "."))
+    if (is.null(cl)) return(div(class = "note-warn", "Choose the genes and press ", strong("Find clusters", .noWS = "outside"), "."))
     s <- cl$settings
     div(class = "note-ok", if (cl$method == "kmeans") sprintf("k-means: %s genes in %d clusters; the clusters explain %.0f%% of the variance of the profiles. Seed %d, 25 starts.%s",
           format(length(cl$cluster), big.mark = ","), s$k, cl$explained, s$seed, if (nzchar(cl$batch)) paste0(" Batch effect of ", cl$batch, " removed.") else "") |>
         paste0(if (isTRUE(cl$profiles$by_sample)) " With two groups, the samples themselves are used as the profile." else "")
-      else sprintf("WGCNA %s: %s genes, %s network, power %s; %d modules and %d unassigned genes.%s", s$WGCNA, format(s$n_genes, big.mark = ","), s$network, s$power,
-          sum(names(cl$labels) != "0"), sum(cl$cluster == 0), if (nzchar(cl$batch)) paste0(" Batch effect of ", cl$batch, " removed.") else ""),
+      else sprintf("WGCNA %s: %s genes, %s network, power %s; %d modules and %s unassigned genes.%s", s$WGCNA, format(s$n_genes, big.mark = ","), s$network, s$power,
+          sum(names(cl$labels) != "0"), format(sum(cl$cluster == 0), big.mark = ","), if (nzchar(cl$batch)) paste0(" Batch effect of ", cl$batch, " removed.") else ""),
       if (length(cl$notes)) tags$ul(style = "margin:6px 0 0 0", lapply(cl$notes, tags$li)))
   })
 
@@ -308,6 +310,7 @@ clusters_server <- function(input, output, session, rv, de_classified, figure_ma
       enrich = { if (is.null(rv$cl_enrich)) stop("Choose a database and press 'Test every cluster'."); make_cluster_enrichment_plot(rv$cl_enrich, input$cl_terms %||% 5, style = st, title = lb$title) })
   })
   output$cl_figure <- renderPlot({
+    if (is.null(rv$clusters)) req(identical(input$cl_plot, "k"))   # the note above already says what to do
     o <- tryCatch(cl_obj(), error = function(e) e)
     validate(need(!inherits(o, "error"), if (inherits(o, "error")) conditionMessage(o) else ""))
     if (inherits(o, "pheatmap")) { grid::grid.newpage(); grid::grid.draw(o$gtable) } else print(o)
@@ -321,10 +324,12 @@ clusters_server <- function(input, output, session, rv, de_classified, figure_ma
     if (showing_terms()) {
       t <- rv$cl_enrich[rv$cl_enrich$p.adjust <= 0.05, , drop = FALSE]
       t <- t[, intersect(c("Cluster", "ID", "Description", "GeneRatio", "BgRatio", "pvalue", "p.adjust", "Count"), colnames(t))]
-      return(DT::datatable(format_enrich_numbers(t), rownames = FALSE, filter = "top", options = list(pageLength = 10, scrollX = TRUE)))
+      t <- format_enrich_numbers(t); t$Cluster <- factor(t$Cluster, levels = unname(rv$clusters$labels))
+      return(DT::datatable(t, rownames = FALSE, filter = "top", selection = "none", colnames = enrich_table_colnames(t),
+                           options = list(pageLength = 10, scrollX = TRUE, columnDefs = list(p_value_columns(t)))))
     }
     t <- cluster_table(rv$clusters, rv$de); t$Cluster <- factor(t$Cluster, levels = unname(rv$clusters$labels))
-    DT::datatable(t, rownames = FALSE, filter = "top", options = list(pageLength = 10, scrollX = TRUE))
+    DT::datatable(t, rownames = FALSE, filter = "top", selection = "none", options = list(pageLength = 10, scrollX = TRUE, columnDefs = list(p_value_columns(t))))
   })
   output$cl_dl_csv <- downloadHandler(
     filename = function() stamp_name(if (showing_terms()) "cluster_enrichment" else "gene_clusters", "csv"),

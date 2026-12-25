@@ -37,25 +37,20 @@ for (p in c("openxlsx", "gridExtra", "plotly")) {
   }
 }
 
-# ---- locate files relative to the app directory ----------------------------
-# shiny::runApp() evaluates app.R in its own environment while the modules
-# below are sourced into the global environment, so these two helpers are
-# assigned globally to keep them visible to every module.
-local({
+# ---- the app's own environment ----------------------------------------------
+# Every function of the app lives here and not in the workspace, so running it from
+# RStudio neither fills the Environment pane nor overwrites anything of yours.
+dex <- new.env(parent = globalenv())
+dex$APP_DIR <- normalizePath(mustWork = FALSE, local({   # runApp() sets the working directory; source("path/app.R") does not
   d <- tryCatch(dirname(sys.frame(1)$ofile), error = function(e) NULL)
-  if (is.null(d) || !nzchar(d)) d <- getwd()
-  assign("APP_DIR", normalizePath(d, mustWork = FALSE), envir = globalenv())
-})
+  if (file.exists(file.path("R", "server.R")) || is.null(d) || !nzchar(d)) getwd() else d
+}))
 
-#' Resolve a path inside the app directory, falling back to the working
-#' directory so the app runs from either location.
-assign("app_file", function(...) {
-  p <- file.path(get("APP_DIR", envir = globalenv()), ...)
-  if (file.exists(p)) return(p)
-  p2 <- file.path(getwd(), ...)
-  if (file.exists(p2)) return(p2)
-  p
-}, envir = globalenv())
+# Path inside the app directory, falling back to the working directory.
+dex$app_file <- local(function(...) {
+  p <- file.path(APP_DIR, ...); p2 <- file.path(getwd(), ...)
+  if (!file.exists(p) && file.exists(p2)) p2 else p
+}, envir = dex)
 
 # ---- load modules -----------------------------------------------------------
 for (f in c("hosting.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
@@ -65,7 +60,7 @@ for (f in c("hosting.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "ut
             "de_analysis.R", "dtu.R", "de_qc.R", "de_report.R", "analysis_ui.R", "analysis_server.R",
             "gene_explorer.R", "gene_set_tabs.R",
             "ui.R", "server.R")) {
-  source(app_file("R", f), local = FALSE, encoding = "UTF-8")
+  source(dex$app_file("R", f), local = dex, encoding = "UTF-8")
 }
 
-shinyApp(ui = app_ui(), server = app_server)
+shinyApp(ui = dex$app_ui(), server = dex$app_server)

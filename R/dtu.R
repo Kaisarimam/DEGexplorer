@@ -705,7 +705,7 @@ isoform_switches <- function(res, id, padj_cutoff = 0.05, min_change = 0.1) {
 isoform_switch_display <- function(s, res, id) {
   cr <- res$contrasts[res$contrasts$id == id, ]; pc <- function(a, b) sprintf("%.0f%% \u2192 %.0f%%", 100 * a, 100 * b)
   tx <- function(n, b) ifelse(nzchar(b), sprintf("%s (%s)", n, gsub("_", " ", b)), n)
-  data.frame(Gene = ifelse(nzchar(s$gene_name), s$gene_name, s$gene_id), `Gene FDR` = signif(s$gene_padj, 2),
+  data.frame(Gene = ifelse(nzchar(s$gene_name), s$gene_name, s$gene_id), `Gene FDR` = signif(s$gene_padj, 3),
              `Used more` = tx(s$gains, s$gains_biotype), `Share` = pc(s$gains_from, s$gains_to),
              `Used less` = tx(s$loses, s$loses_biotype), `Share ` = pc(s$loses_from, s$loses_to),
              `Main transcript changes` = ifelse(s$main_changes, "yes", "no"), `Biotype changes` = ifelse(s$biotype_changes, "yes", "no"),
