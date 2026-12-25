@@ -1191,8 +1191,8 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
   })
   output$a_switch_table <- DT::renderDT({
     s <- switches(); req(nrow(s) > 0)
-    DT::datatable(isoform_switch_display(s, av$result, input$a_explore_cmp), rownames = FALSE, selection = "single",
-                  options = list(pageLength = 8, scrollX = TRUE))
+    t <- isoform_switch_display(s, av$result, input$a_explore_cmp)
+    DT::datatable(t, rownames = FALSE, selection = "single", options = list(pageLength = 8, scrollX = TRUE, columnDefs = list(p_value_columns(t))))
   })
   observeEvent(input$a_switch_table_rows_selected, {
     g <- switches()$gene_id[input$a_switch_table_rows_selected]

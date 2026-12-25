@@ -382,7 +382,7 @@ gene_explorer_server <- function(input, output, session, rv, de_classified, get_
     t <- scoped_table()
     if (!is.null(t$`adj. P`)) t <- t[order(t$`adj. P`, na.last = TRUE), , drop = FALSE]
     DT::datatable(t, rownames = FALSE, selection = "single",
-                  options = list(pageLength = 15, scrollX = TRUE, deferRender = TRUE,
+                  options = list(pageLength = 15, scrollX = TRUE, deferRender = TRUE, columnDefs = list(p_value_columns(t)),
                                  search = list(regex = FALSE, caseInsensitive = TRUE)))
   }, server = TRUE)
 

@@ -34,6 +34,9 @@
 - The scatter plot and heatmap start with the two groups that were compared.
 - The app names the missing packages when it can't start.
 - Text in enrichment tables is escaped, and zip uploads are checked before unpacking.
+- P-value columns sort by value. In some tables they were sorted as text.
+- The app keeps its functions out of the R workspace, so your own objects are safe.
+- The over-representation figure is above its table, as in the other tabs.
 
 # DEGexplorer 1.0.0
 

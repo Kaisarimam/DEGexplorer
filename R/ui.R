@@ -134,7 +134,12 @@ app_ui <- function() {
       table.dataTable td.nowrap{white-space:nowrap;word-break:normal}
       .view-switch .form-group{margin-bottom:2px}
       .fig-buttons .btn{padding-left:6px;padding-right:6px}
+      .radio-inline,.radio-inline+.radio-inline,.checkbox-inline,.checkbox-inline+.checkbox-inline{margin-left:0;margin-right:12px}
+      .col-sm-2>.form-group>input.form-control{padding-left:9px;padding-right:4px}
       table.dataTable td.gene-col{max-width:280px;min-width:170px}
+      table.dataTable td.desc-col{min-width:210px}
+      table.dataTable tr.selected .gene-more,table.dataTable tr.selected summary{color:#fff}
+      table.dataTable tr.selected .gene-list{color:#333}
       table.dataTable th.dt-head-nowrap{white-space:nowrap}
       details.gene-cell{margin:0;border:none;padding:0;background:transparent}
       details.gene-cell > summary{list-style:none;font-size:.9em;line-height:1.35}
@@ -591,8 +596,8 @@ app_ui <- function() {
           navbarMenu("Enrichment",
           tabPanel("Over-representation (ORA)", value = "enrich", br(),
             uiOutput("enrich_pkg_note"),
-            h4("Enriched terms"), DT::DTOutput("enrich_table"),
-            hr(), uiOutput("enrich_plot_ui")),
+            uiOutput("enrich_plot_ui"),
+            h4("Enriched terms"), DT::DTOutput("enrich_table")),
 
           tabPanel("GSEA", value = "gsea", br(), gsea_tab_ui()),
 

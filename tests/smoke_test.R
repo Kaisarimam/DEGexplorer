@@ -314,7 +314,11 @@ check("export table carries no HTML",
 
 fmt <- format_enrich_numbers(etb)
 check("wide numerics rounded for display", all(nchar(format(fmt$RichFactor)) <= 6))
-check("p-values shown in scientific notation", all(grepl("e[+-]", fmt$p.adjust)))
+check("p-values stay numeric, so the tables sort by value", is.numeric(fmt$p.adjust) && is.numeric(fmt$pvalue))
+pc <- p_value_columns(data.frame(Gene = "a", `P value` = 1e-9, `adj. P` = 1e-8, pvalue = "x", check.names = FALSE))
+check("p-values shown in scientific notation", identical(pc$targets, list(1L, 2L)) && grepl("toExponential", pc$render))
+dt_t <- deg_display_table(classify_degs(de_d$data, 0.05, 1, 0))
+check("results table is ordered by numeric adjusted p", is.numeric(dt_t$`adj. P`) && !is.unsorted(dt_t$`adj. P`, na.rm = TRUE))
 
 cells <- collapsible_gene_cell(etb$geneName)
 long  <- lengths(strsplit(etb$geneName, "/")) > 3
