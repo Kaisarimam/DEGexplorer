@@ -802,6 +802,8 @@ render_pathview_map <- function(pathway_id, fc, id_type = "SYMBOL", species = NU
   # package is attached.
   if (!"package:pathview" %in% search())
     suppressPackageStartupMessages(attachNamespace("pathview"))
+  had <- ls(globalenv())   # pathview copies its data sets into the workspace; take them out again
+  on.exit(rm(list = setdiff(ls(globalenv()), had), envir = globalenv()), add = TRUE)
   res <- tryCatch(suppressWarnings(suppressMessages(
     pathview::pathview(gene.data = fc, pathway.id = num, species = species,
                        gene.idtype = id_type, kegg.dir = out_dir,
