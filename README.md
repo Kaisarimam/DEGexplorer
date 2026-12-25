@@ -141,9 +141,9 @@ If something breaks or isn't clear, please [open an issue](https://github.com/Ka
 
 If DEGexplorer helped with your work, please cite it:
 
-> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24370298
+> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25635401
 
-That DOI always leads to the latest version. Each release also has its own DOI on the same Zenodo page, for when you need to point to the exact version you used. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
+That DOI is for version 1.1.0. To cite the software in general, use [10.5281/zenodo.24370298](https://doi.org/10.5281/zenodo.24370298), which always leads to the latest version. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
 
 Please also cite the methods and databases behind your results, such as DESeq2, clusterProfiler or MSigDB. They are listed in the [user guide](docs/user-guide.md#what-to-cite).
 
