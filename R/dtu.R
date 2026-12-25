@@ -557,6 +557,7 @@ run_dtu_analysis <- function(counts, sheet, included, main, covariates = charact
   options <- utils::modifyList(de_default_options(), options)
   miss <- de_engine_missing(engine)
   if (!is.null(miss)) stop("The ", engine_label(engine), " package is not installed. Run: ", miss)
+  load_engine(engine)
   covariates <- setdiff(if (is.null(covariates)) character(0) else covariates, main)
   chk <- validate_design(sheet, included, main, covariates, types, contrasts)
   chk$errors <- c(chk$errors, engine_design_errors(engine, c(covariates, main), types, options))
@@ -585,7 +586,7 @@ run_dtu_analysis <- function(counts, sheet, included, main, covariates = charact
   x <- dtu_counts(mat, rc$mode, len, od, gene)
 
   stager <- isTRUE(options$stager)
-  if (stager && !requireNamespace("stageR", quietly = TRUE)) {
+  if (stager && !has_pkg("stageR")) {
     stager <- FALSE
     notes <- c(notes, 'Stage-wise testing was skipped: the stageR package is not installed (BiocManager::install("stageR")).')
   }

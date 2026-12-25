@@ -781,6 +781,7 @@ HAS_PATHVIEW <- has_pkg("pathview")
 #' @return path to the rendered PNG
 render_pathview_map <- function(pathway_id, fc, id_type = "SYMBOL", species = NULL,
                                 limit = NULL, out_dir = tempfile("pathview_")) {
+  if (!kegg_enabled()) stop(KEGG_OFF_NOTE)
   if (!HAS_PATHVIEW)
     stop('KEGG pathway maps need the pathview package: BiocManager::install("pathview")')
   pid <- trimws(as.character(pathway_id))

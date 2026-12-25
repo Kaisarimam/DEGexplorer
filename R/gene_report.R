@@ -16,8 +16,8 @@
 # self-contained HTML document the user can download.
 # =============================================================================
 
-HAS_JSONLITE <- requireNamespace("jsonlite", quietly = TRUE)
-HAS_CURL     <- requireNamespace("curl", quietly = TRUE)
+HAS_JSONLITE <- has_pkg("jsonlite")
+HAS_CURL     <- has_pkg("curl")
 
 # ---- link layer -------------------------------------------------------------
 

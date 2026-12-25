@@ -139,7 +139,7 @@ organism_orgdb_missing <- function(org) {
   db <- org$orgdb %||% ""
   if (nzchar(db) && !grepl("^org\\.[A-Za-z0-9]+\\.[A-Za-z0-9]+\\.db$", db)) return("An OrgDb package is named like org.Hs.eg.db.")
   if (!nzchar(db)) return("No OrgDb annotation package is set for this organism.")
-  if (requireNamespace(db, quietly = TRUE)) return(NULL)
+  if (has_pkg(db)) return(NULL)
   sprintf('BiocManager::install("%s")', db)
 }
 

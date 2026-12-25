@@ -11,7 +11,7 @@
 # a numeric covariate; `included` lists the samples taking part.
 # =============================================================================
 
-HAS_DESEQ2 <- requireNamespace("DESeq2", quietly = TRUE)
+HAS_DESEQ2 <- has_pkg("DESeq2")
 
 DE_ENGINES <- c("DESeq2" = "deseq2", "limma-voom" = "limma", "edgeR" = "edger", "EBSeq" = "ebseq")
 
@@ -23,9 +23,16 @@ DE_ENGINE_PACKAGES <- list(deseq2 = "DESeq2", limma = c("limma", "edgeR"), edger
 de_engine_missing <- function(engine) {
   pkgs <- if (exists("DTU_ENGINE_PACKAGES")) c(DE_ENGINE_PACKAGES, DTU_ENGINE_PACKAGES) else DE_ENGINE_PACKAGES
   pkg <- pkgs[[engine]]
-  miss <- pkg[!vapply(pkg, requireNamespace, logical(1), quietly = TRUE)]
+  miss <- pkg[!vapply(pkg, has_pkg, logical(1))]
   if (!length(miss)) return(NULL)
   sprintf("BiocManager::install(c(%s))", paste0('"', miss, '"', collapse = ", "))
+}
+
+#' Load the packages of an engine in one step, just before they are used.
+load_engine <- function(engine) {
+  pkgs <- if (exists("DTU_ENGINE_PACKAGES")) c(DE_ENGINE_PACKAGES, DTU_ENGINE_PACKAGES) else DE_ENGINE_PACKAGES
+  for (p in pkgs[[engine]]) if (!requireNamespace(p, quietly = TRUE))
+    stop("The ", p, " package is installed but cannot be loaded. Install it again: BiocManager::install(\"", p, "\", force = TRUE)")
 }
 
 #' Design problems specific to one engine (on top of validate_design()).
@@ -52,7 +59,7 @@ engine_design_errors <- function(engine, covariates = character(0), types = list
   }
   sh <- options$shrink
   if (identical(engine, "deseq2") && !is.null(sh) && sh %in% c("apeglm", "ashr") &&
-      !requireNamespace(sh, quietly = TRUE)) {
+      !has_pkg(sh)) {
     err <- c(err, sprintf("Fold-change shrinkage with %s needs the '%s' package: %s, or choose another shrinkage type.",
                           sh, sh, if (sh == "apeglm") 'BiocManager::install("apeglm")' else 'install.packages("ashr")'))
   }
@@ -277,7 +284,7 @@ de_default_options <- function() {
 #' gene level and reports which transcripts drive each gene.
 #' @return list(df with stageR_gene_padj / stageR_tx_padj, note)
 stage_wise_dte <- function(df, alpha = 0.05) {
-  if (!requireNamespace("stageR", quietly = TRUE)) {
+  if (!has_pkg("stageR")) {
     return(list(df = df, note = paste(
       "Stage-wise testing was skipped: the stageR package is not installed",
       '(BiocManager::install("stageR")).')))
@@ -340,6 +347,7 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
   if (!is.null(miss)) {
     stop("The ", names(DE_ENGINES)[DE_ENGINES == engine], " package is not installed. Run: ", miss)
   }
+  load_engine(engine)
   covariates <- setdiff(if (is.null(covariates)) character(0) else covariates, main)
   model_design <- options$design_type %in% c("interaction", "timecourse")
   spec <- if (model_design) design_spec(main, covariates, options, engine) else NULL
@@ -457,7 +465,7 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
       }
       out$results[[id]] <- df
     }
-    if (isTRUE(options$stager) && engine != "ebseq" && requireNamespace("stageR", quietly = TRUE))
+    if (isTRUE(options$stager) && engine != "ebseq" && has_pkg("stageR"))
       out$versions <- c(out$versions, stageR = as.character(utils::packageVersion("stageR")))
     if (isTRUE(options$stager) && engine == "ebseq")
       st_note <- "Stage-wise testing (stageR) needs p-values; EBSeq gives posterior probabilities, so it was skipped."

@@ -329,7 +329,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
       "DESeq2; at least 10 counts in 1 sample; ashr-shrunken fold changes; gene-length offsets when sample-specific lengths are loaded.")
   })
   output$a_stager_note <- renderUI({
-    if (requireNamespace("stageR", quietly = TRUE)) return(NULL)
+    if (has_pkg("stageR")) return(NULL)
     div(class = "note-warn", style = "font-size:.82em", "Needs stageR:", tags$code('BiocManager::install("stageR")'))
   })
 
@@ -806,7 +806,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     updateCheckboxInput(session, "a_indep", value = o$independent_filtering)
     updateCheckboxInput(session, "a_cooks", value = o$cooks_cutoff)
     updateRadioButtons(session, "a_deseq2_test", selected = o$deseq2_test)
-    shrink <- if (requireNamespace("ashr", quietly = TRUE)) "ashr" else "normal"
+    shrink <- if (has_pkg("ashr")) "ashr" else "normal"
     updateSelectInput(session, "a_shrink", selected = shrink)
     len <- lengths_for_explorer()
     updateCheckboxInput(session, "a_length_offset", value = !is.null(dim(len)))
@@ -820,7 +820,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
 
   output$a_shrink_note <- renderUI({
     sh <- input$a_shrink %||% "none"
-    if (!sh %in% c("apeglm", "ashr") || requireNamespace(sh, quietly = TRUE)) return(NULL)
+    if (!sh %in% c("apeglm", "ashr") || has_pkg(sh)) return(NULL)
     div(class = "note-warn", strong("Not installed. Run:"),
         tags$pre(if (sh == "apeglm") 'BiocManager::install("apeglm")' else 'install.packages("ashr")'))
   })
