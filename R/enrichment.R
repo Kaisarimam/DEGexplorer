@@ -8,7 +8,6 @@
 # the app-wide Organism setting (R/organisms.R); human is the default.
 # =============================================================================
 
-has_pkg <- function(pkg) requireNamespace(pkg, quietly = TRUE)
 
 HAS_CLUSTERPROFILER <- has_pkg("clusterProfiler")
 HAS_ENRICHPLOT      <- has_pkg("enrichplot")
@@ -122,6 +121,7 @@ go_release_term2gene <- function(database, symbol_map) {
 enrichment_missing_packages <- function(database, plot_type = "dot", organism = NULL) {
   org <- organism %||% .default_organism()
   miss <- character(0)
+  if (identical(database, "KEGG") && !kegg_enabled()) return(paste("#", KEGG_OFF_NOTE))
   need_orgdb <- database %in% c("BP", "MF", "CC", "KEGG")
   orgdb_line <- if (need_orgdb) organism_orgdb_missing(org) else NULL
   if (!HAS_CLUSTERPROFILER && !is.null(orgdb_line) && startsWith(orgdb_line, "BiocManager")) {

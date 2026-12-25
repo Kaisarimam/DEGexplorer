@@ -22,7 +22,7 @@ GSEA_PLOTS <- c("Dot plot (NES)" = "dot", "Bar plot (NES)" = "bar", "Running sco
 CUSTOM_DATABASE <- c("My gene sets (GMT file)" = "CUSTOM")
 
 gsea_missing_packages <- function(database, organism = NULL) {
-  miss <- if (!requireNamespace("fgsea", quietly = TRUE)) 'BiocManager::install("fgsea")' else character(0)
+  miss <- if (!has_pkg("fgsea")) 'BiocManager::install("fgsea")' else character(0)
   c(miss, term_set_missing_packages(database, organism))
 }
 
@@ -30,12 +30,13 @@ gsea_missing_packages <- function(database, organism = NULL) {
 term_set_missing_packages <- function(database, organism = NULL) {
   org <- organism %||% .default_organism()
   if (identical(database, "CUSTOM")) return(character(0))
+  if (identical(database, "KEGG") && !kegg_enabled()) return(paste("#", KEGG_OFF_NOTE))
   if (database %in% c("BP", "MF", "CC", "KEGG")) {
     miss <- character(0)
     l <- organism_orgdb_missing(org)
     if (!is.null(l)) miss <- if (startsWith(l, "BiocManager")) l else paste("#", l, "Set its OrgDb package under Organism (Other).")
     pkg <- if (database == "KEGG") "clusterProfiler" else "GO.db"
-    if (!requireNamespace(pkg, quietly = TRUE)) miss <- c(miss, sprintf('BiocManager::install("%s")', pkg))
+    if (!has_pkg(pkg)) miss <- c(miss, sprintf('BiocManager::install("%s")', pkg))
     return(miss)
   }
   miss <- enrichment_missing_packages(database, organism = org)

@@ -1134,7 +1134,7 @@ app_server <- function(input, output, session) {
     universe <- enrichment_universe(rv$de, rv$universe_ids, rownames(rv$counts))
     results <- list(); notes <- character(0)
     withProgress(message = "Running enrichment", value = 0, {
-      for (db in GALLERY_DATABASES) {
+      for (db in without_kegg(GALLERY_DATABASES)) {
         incProgress(0.24, detail = GALLERY_DB_LABELS[[db]])
         # Cutoffs of 1 keep every tested term, which is what the ".all" tables
         # and the adjustable significance filter both need.
@@ -1259,7 +1259,7 @@ app_server <- function(input, output, session) {
     if (is.null(tabs) || !length(tabs))
       return(div(class = "note-warn",
                  "No enrichment results loaded yet. In the sidebar, import your own enrichment ",
-                 "tables or run GO + KEGG on the current DEGs. Example files in the import ",
+                 if (kegg_enabled()) "tables or run GO + KEGG on the current DEGs. " else "tables or run GO on the current DEGs. ", "Example files in the import ",
                  "layout are under ", strong("Example files"), " in the import option."))
     rb <- input$x_rank_by %||% "p.adjust"; co <- input$x_cutoff %||% 0.05
     pills <- lapply(names(tabs), function(db) span(class = "status-pill pill-ok", sprintf(
@@ -1387,7 +1387,7 @@ app_server <- function(input, output, session) {
             rv$gal %||% list(), out, gallery_opts(), gallery_style(),
             fc = gallery_fc(), objects = rv$gal_objs,
             dpi = input$x_dpi %||% 300,
-            pathview = isTRUE(input$x_bundle_pathview),
+            pathview = isTRUE(input$x_bundle_pathview) && kegg_enabled(),
             pathview_fc = gallery_fc(), pathview_id_type = "SYMBOL",
             progress = function(msg) incProgress(0.12, detail = msg))
           zip_directory(out, f); NULL

@@ -1463,6 +1463,13 @@ check("MSigDB names keep gene names in capitals", identical(pretty_msigdb_name(c
   c("E2F targets", "Interferon alpha response", "MYC targets V1", "DNA repair")))
 check("hosted mode is off here and can be switched on", { old <- Sys.getenv("DEGEXPLORER_HOSTED"); a <- is_hosted(); Sys.setenv(DEGEXPLORER_HOSTED = "true"); b <- is_hosted() && max_upload_mb() == 300 && !is.null(hosting_notice())
   if (nzchar(old)) Sys.setenv(DEGEXPLORER_HOSTED = old) else Sys.unsetenv("DEGEXPLORER_HOSTED"); !a && b })
+check("a public server runs without KEGG unless its owner has a licence", { v <- c("DEGEXPLORER_HOSTED", "DEGEXPLORER_KEGG"); old <- Sys.getenv(v, unset = NA); here <- kegg_enabled() && "KEGG" %in% without_kegg(ENRICH_DATABASES)
+  Sys.setenv(DEGEXPLORER_HOSTED = "true"); Sys.unsetenv("DEGEXPLORER_KEGG")
+  off <- !kegg_enabled() && !"KEGG" %in% without_kegg(ENRICH_DATABASES) && !"pathview" %in% without_kegg(GALLERY_FIGURES, "pathview") &&
+    all(startsWith(c(enrichment_missing_packages("KEGG"), term_set_missing_packages("KEGG")), "# KEGG is switched off")) &&
+    grepl("licence", tryCatch(render_pathview_map("hsa04110", c(CDK1 = 1)), error = conditionMessage))
+  Sys.setenv(DEGEXPLORER_KEGG = "true"); on <- kegg_enabled()
+  for (k in v) if (is.na(old[[k]])) Sys.unsetenv(k) else do.call(Sys.setenv, as.list(old[k])); here && off && on })
 if (nzchar(Sys.which("zip"))) check("a zip with paths outside its folder is refused", { w <- tempfile(); dir.create(file.path(w, "in"), recursive = TRUE); writeLines("x", file.path(w, "evil.txt")); writeLines("y", file.path(w, "in", "ok.txt"))
   o <- setwd(file.path(w, "in")); utils::zip("../bad.zip", "../evil.txt", flags = "-q", zip = "zip"); utils::zip("../good.zip", "ok.txt", flags = "-q", zip = "zip"); setwd(o)
   e <- tryCatch(safe_unzip(file.path(w, "bad.zip"), tempfile()), error = conditionMessage); g <- tempfile(); safe_unzip(file.path(w, "good.zip"), g)

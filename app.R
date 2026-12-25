@@ -31,7 +31,7 @@ local({
 })
 # Optional at load time; the app reports precisely what is missing where used.
 for (p in c("openxlsx", "gridExtra", "plotly")) {
-  if (!requireNamespace(p, quietly = TRUE)) {
+  if (!nzchar(system.file(package = p))) {   # checked, not loaded: they are loaded when first used
     message(sprintf("Package '%s' is not installed; %s will be unavailable. Run install.packages(\"%s\").", p,
                     c(openxlsx = "Excel files", gridExtra = "some two-panel figures", plotly = "interactive plots")[[p]], p))
   }

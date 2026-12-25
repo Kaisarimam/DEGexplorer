@@ -1,3 +1,12 @@
+# DEGexplorer, development version
+
+- A public server runs without KEGG, because KEGG asks public services for a licence. The
+  app you run yourself still has it.
+- `deploy/connect_cloud.R` writes the package list for Posit Connect Cloud.
+- The app starts faster and with far less memory: optional packages are loaded when they are
+  first used.
+- The enrichment gallery describes its example files correctly.
+
 # DEGexplorer 1.1.0
 
 ## New analyses

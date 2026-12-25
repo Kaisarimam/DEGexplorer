@@ -6,7 +6,7 @@
 # from the ggplot figures.
 # =============================================================================
 
-HAS_PLOTLY <- requireNamespace("plotly", quietly = TRUE)
+HAS_PLOTLY <- has_pkg("plotly")
 
 #' Switch between the export figure and the interactive one, with both plot areas.
 plot_with_views <- function(p, plot_id, height) {
