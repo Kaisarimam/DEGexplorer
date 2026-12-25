@@ -7,13 +7,18 @@ This guide covers every tab, file format and setting. If you haven't installed t
 - [How the app is laid out](#how-the-app-is-laid-out)
 - [Loading your data](#loading-your-data)
 - [Running a differential expression analysis](#running-a-differential-expression-analysis)
+- [Interactions](#interactions)
+- [Time courses](#time-courses)
 - [Transcript expression (DTE)](#transcript-expression-dte)
 - [Transcript usage (DTU)](#transcript-usage-dtu)
 - [Quality control](#quality-control)
 - [Saving and repeating an analysis](#saving-and-repeating-an-analysis)
 - [Plots](#plots)
+- [Batch effects in figures](#batch-effects-in-figures)
+- [Clusters](#clusters)
 - [Gene explorer](#gene-explorer)
 - [Enrichment](#enrichment)
+- [GSEA](#gsea)
 - [Enrichment gallery](#enrichment-gallery)
 - [Gene intelligence](#gene-intelligence)
 - [Organisms](#organisms)
@@ -28,6 +33,8 @@ This guide covers every tab, file format and setting. If you haven't installed t
 The sidebar on the left holds the significance cutoffs (adjusted p-value, fold change and minimum mean expression) and the organism. These apply to every tab. Below them are the settings for the tab you're on.
 
 There are two ways in. The **Data** tab loads results you already have. The **Analysis** tab runs the differential expression for you and passes the results to the other tabs.
+
+The gene explorer and gene intelligence are under **Genes**. Over-representation analysis, GSEA and the gallery are under **Enrichment**.
 
 ## Loading your data
 
@@ -109,18 +116,20 @@ A GTF also gives gene lengths for TPM and FPKM: the total length of each gene's 
 
 The Data tab has a menu with the example in four layouts: annotated DESeq2 results, and limma results in the three nf-core versions described above. Use it to see how each kind of file behaves.
 
+The Analysis tab offers the same example as counts, and two simulated ones: an interaction (two genotypes, two treatments) and a time course (two groups, five time points). They load with their design filled in. The gene names say what was planted. `KOonly_001`, for example, responds to the drug in the knockout only, so you can check that the analysis finds what it should.
+
 ## Running a differential expression analysis
 
 The Analysis tab goes from a count matrix to results in four steps.
 
-1. Upload raw counts, genes in rows and samples in columns. The sample names come from the column headers. Add a GTF or an id-to-symbol table if you want gene symbols. **Use the bundled example** loads the demo counts and their design.
+1. Upload raw counts, genes in rows and samples in columns. The sample names come from the column headers. Add a GTF or an id-to-symbol table if you want gene symbols. **Load the example** fills in demo counts and their design.
 2. Describe the samples. Untick any sample you want to leave out. Add factors such as condition, donor or batch, or numeric covariates.
-3. Set up the model. Choose the main variable and any covariates. The app shows the model formula, for example `~ donor + condition`. Add comparisons one at a time, or compare every level with a reference.
+3. Set up the model. Choose the question first: compare groups, an [interaction](#interactions) or a [time course](#time-courses). Then choose the main variable and any covariates. The app shows the model formula, for example `~ donor + condition`. Add comparisons one at a time, or compare every level with a reference.
 4. Choose the method and its options in the sidebar, then press **Run analysis**.
 
 Before it runs, the app checks the design. It reports missing values, covariates that can't be separated from the main variable, factors with one level, and comparisons with no samples. It also shows how many genes will pass the filter.
 
-The first comparison opens in the other tabs. To switch, choose another one and press **Explore this comparison**.
+The first comparison opens in the other tabs. To switch, choose another one and press **Explore this comparison**, or use **Comparison shown** in the sidebar, which is available on every tab.
 
 ### The four methods
 
@@ -169,6 +178,54 @@ limma can also treat the block as a random effect. Tick the donor as a covariate
 EBSeq reports the probability that a gene is differentially expressed (PPDE) instead of a p-value. So that the other tabs can use the results, `pvalue` and `padj` are both filled with 1 − PPDE. A cutoff of 0.05 therefore keeps genes with a PPDE of at least 0.95, which corresponds to a Bayesian false discovery rate of 5%.
 
 EBSeq compares two groups at a time and can't use covariates.
+
+## Interactions
+
+An interaction asks whether the effect of one factor depends on another. Does the drug change expression more in the knockout than in the wild type? Comparing two lists of significant genes doesn't answer this, because a gene can pass the cutoff in one group and just miss it in the other. The interaction tests the difference directly.
+
+Under **Question**, choose *Does an effect differ between groups?* and set:
+
+- the main variable, whose effect you are asking about (treatment)
+- the second factor, which may change that effect (genotype)
+- the reference and target of the main variable, and the two levels of the second factor
+
+You need samples, and preferably replicates, for every combination. The model is `~ covariates + genotype + treatment + genotype:treatment`.
+
+There are two kinds of comparison. *Difference between effects* is the interaction itself. *Effect within one level* is the ordinary treatment effect in one genotype, taken from the same model. **Add all** adds both kinds for every level.
+
+For an interaction, `log2FoldChange` is the difference between two log2 fold changes. If the drug raises a gene by 1 in the wild type and by 3 in the knockout, the value is 2. It is not a fold change between two groups. To see what happened, look at the plot under **Expression in each combination**: lines that aren't parallel show an interaction.
+
+Paired designs work too. If donors 1 to 3 are wild type, donors 4 to 6 are knockout, and each donor has a treated and an untreated sample, add the donor as a covariate. The app sees that the donors are nested in the genotype and sets up the model for it.
+
+DESeq2 uses a Wald test on the contrast, limma a moderated t-test and edgeR a quasi-likelihood F-test. Shrinkage with ashr or apeglm, fold-change thresholds, random blocks and quality weights all work here.
+
+## Time courses
+
+A time course can be analysed as many pairwise comparisons, but that ignores the order of the time points and splits the evidence. Here, time enters the model as a smooth curve (a natural cubic spline), and one test covers the whole course.
+
+Under **Question**, choose *Does expression change over time?* and pick the time variable. Values such as `0`, `6h` or `day 3` are read as numbers, as long as the unit is the same for every sample. If you have two or more groups followed over time, choose the group variable too.
+
+| Comparison | The question it answers |
+|---|---|
+| Change over time | Does expression change over time in this group? |
+| Time profile differs between groups | Do the curves have different shapes? A constant shift between the groups doesn't count. |
+| Any difference between groups | Do the groups differ at any time, in level or in shape? |
+
+**Curve flexibility** sets the degrees of freedom of the spline. 1 is a straight line, which misses genes that rise and fall again. 3 suits most designs. One less than the number of time points lets every time point move freely, which is the same as treating time as a factor.
+
+DESeq2 uses a likelihood-ratio test against the model without the tested terms, limma a moderated F-test, and edgeR a quasi-likelihood F-test. These tests have no direction, so the table adds what you need to interpret them:
+
+| Column | Meaning |
+|---|---|
+| `log2FoldChange` | the largest fitted change along the curve |
+| `largest_change_at_time` | when it happens |
+| `log2FC_time_0`, `log2FC_time_6` ... | the fitted change at each time point, since the first one (or between the groups, for *Any difference*) |
+
+The Clusters tab is a good next step: it sorts the significant genes by the shape of their profile.
+
+<img src="../man/figures/timecourse_profiles.png" width="54%" alt="Three genes over time in control and treated samples"> <img src="../man/figures/clusters_profiles.png" width="44%" alt="Significant genes in four clusters by the shape of their profile">
+
+If the same individuals were sampled at every time point, add the individual as a covariate. With groups, *Any difference between groups* can't be tested that way, because each individual belongs to one group; limma with the individual as a random block can test it.
 
 ## Transcript expression (DTE)
 
@@ -256,7 +313,13 @@ There is one row per transcript, for genes with more than one transcript.
 
 Each method defines the change in usage differently, so don't compare `log2FoldChange` between methods. In edgeR diffSplice it is the transcript's log2 fold change minus the mean of the gene's other transcripts. In limma it is relative to the mean of all the gene's transcripts. DEXSeq gives an exon-usage fold change, satuRn a log-odds ratio converted to log2, and DRIMSeq the ratio of the fitted shares. For a number you can read directly, look at `delta_prop`.
 
-Below the table, the **transcript usage plot** shows each sample's share for every transcript of a gene, with the group means. Significant transcripts are marked with a star.
+### Isoform switches
+
+An isoform switch is a gene where one transcript takes over from another. The app lists a gene when it has DTU at your cutoff, one transcript gains at least 10% of the gene's expression and another loses at least as much, and at least one of the two is significant. You can change the 10%.
+
+The table gives the two transcripts with their shares before and after, and says whether the gene's main transcript is a different one now. *Biotype changes* flags switches between classes, such as from a protein-coding transcript to a retained intron. The biotypes come from your annotation. The app doesn't predict what a switch does to the protein; for open reading frames and domains, use a dedicated tool such as IsoformSwitchAnalyzeR.
+
+Click a row to see the gene in the **transcript usage plot** below. This plot shows each sample's share for every transcript of a gene, with the group means. Significant transcripts are marked with a star.
 
 ## Quality control
 
@@ -295,11 +358,16 @@ It writes the results to `reproduced/`. They match the app's results to floating
 | MA | log2 fold change against mean expression |
 | Scatter | mean expression in one group against the other, in any normalisation |
 | PCA | samples on any two components, and a scree plot of the variance explained |
-| Heatmap | the top genes, all significant genes, all genes, your own list, or the genes in a pathway |
+| Clusters | genes grouped by their expression profile (see [Clusters](#clusters)) |
+| Heatmap | the top genes, all significant genes, all genes, your own list, or the genes in a gene set or cluster |
+
+### Interactive plots
+
+Volcano, MA, scatter and PCA have two views. **Figure** is the one you export. **Interactive** shows a gene's or sample's details when you hover over it. Drag to zoom and double-click to go back. Click a gene to select it, then follow the link to see its expression in the gene explorer.
 
 ### Choosing which genes to label
 
-In the volcano, MA and scatter plots you can label the top genes by significance or fold change, all significant genes, only the up- or down-regulated ones, genes you search for, a list you paste, or the genes in an enriched pathway. Pasted lists can contain symbols or Ensembl ids, and the app tells you which ones it couldn't find.
+In the volcano, MA and scatter plots you can label the top genes by significance or fold change, all significant genes, only the up- or down-regulated ones, genes you search for, a list you paste, or the genes in an enriched term, a GSEA leading edge or a cluster. Pasted lists can contain symbols or Ensembl ids, and the app tells you which ones it couldn't find.
 
 ### Changing how a plot looks
 
@@ -315,6 +383,40 @@ In the volcano, MA and scatter plots you can label the top genes by significance
 
 The Volcano tab downloads the significant genes, all genes, or an Excel workbook with separate sheets for all, significant, up- and down-regulated genes and the cutoffs you used.
 
+## Batch effects in figures
+
+If samples group by batch or donor in the PCA, you can remove that effect to see what is left. In the sidebar of the PCA, Heatmap or Clusters tab, choose the variable under **Remove a batch effect**. The differences between your conditions are protected.
+
+- *limma removeBatchEffect* works on log values and is fast.
+- *ComBat-seq* (from the sva package) adjusts the counts.
+
+This is for figures only. Differential expression should be tested on the original counts with the batch in the model, so add the batch as a covariate on the Analysis tab. If every batch contains only one condition, the two can't be separated, and the app refuses.
+
+## Clusters
+
+This tab groups genes that behave alike.
+
+### k-means
+
+k-means sorts genes by the shape of their profile. The app averages each group, scales every gene to mean 0 and standard deviation 1, and clusters the result. With only two groups it uses the samples themselves.
+
+1. Choose the genes: the significant ones in the current comparison, in any comparison of the run, the most variable genes, or your own list.
+2. Choose what goes on the x axis, for example time, and optionally a variable that splits the lines, for example genotype.
+3. Press **Suggest k** if you don't know how many clusters to ask for. It plots the within-cluster sum of squares and the silhouette width for 2 to 12 clusters and fills in the number with the highest silhouette width. Treat it as a starting point.
+4. Press **Find clusters**.
+
+### WGCNA
+
+WGCNA builds a network from the correlations between genes across all samples and cuts it into modules. It needs many samples: its authors recommend at least 15, and the app stops below 8. It uses the most variable genes, not the significant ones, as the authors advise.
+
+The soft-thresholding power is the lowest one that gives a scale-free network (signed R² of at least 0.8). If none does, the app uses the value the authors suggest for your number of samples and tells you. You can set it yourself.
+
+**Module and sample variables** shows how strongly each module's eigengene correlates with your variables. The gene table gives each gene's membership; the highest values are the hub genes of the module.
+
+### Using the clusters
+
+**Enriched terms per cluster** tests every cluster against the database you choose. Clusters also appear as gene sets in the other tabs, so you can label them in a volcano plot, draw them as a heatmap or test one under **Over-representation**. The zip download contains the table, the matrix and an R script that repeats the clustering.
+
 ## Gene explorer
 
 This tab shows any gene in the count matrix, whether or not it changed.
@@ -327,7 +429,9 @@ The table below lists every gene with its statistics, its status, the mean of ea
 
 ## Enrichment
 
-This tab tests your significant genes against GO, KEGG and five MSigDB collections: Hallmark, Reactome, WikiPathways, ImmuneSigDB and transcription factor targets. You can test up- and down-regulated genes together or separately. The results can be drawn as a dot plot, bar plot, gene-concept network, enrichment map or gene-term heatmap.
+There are two approaches, both under **Enrichment** in the menu. Over-representation analysis (this section) asks which gene sets are common among your significant genes. [GSEA](#gsea) uses all genes and needs no cutoff.
+
+This tab tests your significant genes against GO, KEGG and five MSigDB collections: Hallmark, Reactome, WikiPathways, ImmuneSigDB and transcription factor targets. You can test up- and down-regulated genes together or separately, or a cluster from the Clusters tab. The results can be drawn as a dot plot, bar plot, gene-concept network, enrichment map or gene-term heatmap.
 
 ### Two versions of GO
 
@@ -345,6 +449,27 @@ python3 data-raw/build_go_table.py go-basic.obo HUMAN-uniprot.gaf.gz /tmp/go_tab
 ### Results table
 
 Each term lists its genes as symbols and as Ensembl ids, and for KEGG as Entrez ids too. Only the first three genes are shown. Click **+N more** to see the rest. Downloads always contain the full lists.
+
+## GSEA
+
+Gene set enrichment analysis ranks every tested gene from most up-regulated to most down-regulated and asks whether the genes of a set gather at one end. It finds pathways where many genes shift a little, which over-representation analysis can miss.
+
+Choose the gene sets (the same databases as above, or your own GMT file) and press **Run GSEA**. The statistics come from the fgsea package.
+
+**Rank genes by** decides the order:
+
+- *Automatic* uses the test statistic when it has a direction (DESeq2's Wald statistic, limma's t). Otherwise it uses the p-value with the sign of the fold change.
+- *log2 fold change* ignores how reliable each change is. Use it with shrunken fold changes.
+
+The normalised enrichment score (NES) is positive when the set's genes are mostly up-regulated and negative when they are mostly down-regulated. The leading edge is the group of genes that drives the score. Click a row in the table to draw the running score of that set.
+
+<img src="../man/figures/app_gsea.png" width="80%" alt="GSEA tab with a dot plot of normalised enrichment scores">
+
+GO contains many overlapping terms. With **Leave out sets that repeat a more significant one**, the figures skip a set when at least half of its leading-edge genes already belong to a more significant set with the same direction. The table always lists every set.
+
+GSEA needs the full results table. If you load a table with only significant genes, the app warns you. The zip download has the ranked list, the gene sets and an R script that repeats the run.
+
+A GMT file has one gene set per line: a name, a description, then the genes, separated by tabs. The genes can be ids or symbols, as long as they match your table.
 
 ## Enrichment gallery
 
@@ -460,9 +585,9 @@ RSEM gives counts that aren't whole numbers. They are used as they are here, wit
 
 ## Exporting figures
 
-You set the width, height and resolution before you download. Most plots save as TIFF or PDF. The gene explorer, quality control, transcript usage and gallery figures also save as PNG. The default for most plots is about 7 × 6 inches at 300 dpi.
+You set the width, height and resolution before you download. Every figure saves as PDF, SVG, PNG or TIFF. The default for most plots is about 7 × 6 inches at 300 dpi.
 
-TIFF files use LZW compression. If a figure can't be drawn, the file you download contains the reason, and a red message appears in the app.
+PDF and SVG are vector files, so they stay sharp at any size and you can edit them in Illustrator or Inkscape. With the svglite package installed, the text in an SVG stays as text. PNG and TIFF are images; TIFF files use LZW compression. If a figure can't be drawn, the file you download contains the reason, and a red message appears in the app.
 
 ## Optional packages
 
@@ -470,11 +595,14 @@ TIFF files use LZW compression. If a figure can't be drawn, the file you downloa
 
 | You want | Install |
 |---|---|
+| Interactive plots, SVG with editable text | `install.packages(c("plotly", "svglite"))` |
 | Excel files, stacked enrichment panels | `install.packages(c("openxlsx", "gridExtra"))` |
 | Differential expression | `BiocManager::install(c("DESeq2", "limma", "edgeR", "EBSeq"))` |
 | DESeq2 shrinkage | `install.packages("ashr")`, `BiocManager::install("apeglm")` |
 | Transcript usage and stage-wise testing | `BiocManager::install(c("DEXSeq", "DRIMSeq", "satuRn", "stageR"))` |
 | Enrichment | `BiocManager::install(c("clusterProfiler", "enrichplot", "org.Hs.eg.db"))` |
+| GSEA | `BiocManager::install(c("fgsea", "GO.db"))` |
+| ComBat-seq and WGCNA | `BiocManager::install(c("sva", "WGCNA"))` |
 | MSigDB gene sets | `install.packages("msigdbr")` |
 | KEGG pathway maps, GO graph, zip bundles | `BiocManager::install("pathview")`, `install.packages(c("png", "ggarchery", "zip"))` |
 | Live gene lookups | `install.packages(c("jsonlite", "curl"))` |
@@ -488,7 +616,8 @@ Cite DEGexplorer, and cite the methods and databases you used:
 - differential expression: DESeq2, limma/voom, edgeR or EBSeq, and the shrinkage method (ashr or apeglm) if you used one
 - transcript expression: tximport for length offsets, Baldoni et al. 2024 for divided counts, stageR for stage-wise testing
 - transcript usage: the method you ran, with Baldoni et al. 2025 for edgeR and limma, or Love et al. 2018 for DEXSeq and DRIMSeq
-- enrichment: clusterProfiler, and Gene Ontology, KEGG or MSigDB
+- enrichment: clusterProfiler for over-representation analysis or fgsea for GSEA, and Gene Ontology, KEGG or MSigDB
+- clusters and batch views: WGCNA, limma (removeBatchEffect) or ComBat-seq, if you used them
 - live lookups: MyGene.info and Europe PMC
 
 For the Gene Ontology, cite Ashburner et al., *Nat Genet* 2000, 25:25-29, and the Gene Ontology Consortium, *Genetics* 2023, 224(1):iyad031. The GO data bundled with the app come from the 2026-07-26 release.
@@ -511,6 +640,7 @@ DEGexplorer/
 │   ├── analysis_ui.R          # Analysis tab: layout
 │   ├── analysis_server.R      # Analysis tab: logic
 │   ├── de_analysis.R          # DESeq2, limma-voom, edgeR and EBSeq
+│   ├── design_models.R        # interactions and time courses
 │   ├── transcripts.R          # reads Salmon, kallisto and RSEM output
 │   ├── dtu.R                  # transcript usage methods
 │   ├── de_qc.R                # quality control figures
@@ -519,12 +649,18 @@ DEGexplorer/
 │   ├── annotation_sources.R   # GTF download and gene lengths
 │   ├── organisms.R            # supported organisms
 │   ├── gene_explorer.R        # Gene explorer tab
-│   ├── enrichment.R           # GO, KEGG and MSigDB
+│   ├── enrichment.R           # GO, KEGG and MSigDB, over-representation
+│   ├── gsea.R                 # gene set enrichment analysis
+│   ├── clusters.R             # batch views, k-means and WGCNA
+│   ├── gene_set_tabs.R        # GSEA and Clusters tabs
+│   ├── interactive.R          # interactive plots
+│   ├── hosting.R              # settings for a public server
 │   ├── enrichment_tables.R    # gallery: reading tables
 │   ├── plots_enrichment.R     # gallery: figures
 │   ├── gene_report.R          # gene links and HTML report
 │   └── _disable_autoload.R    # keeps Shiny from loading R/ in the wrong order
 ├── data/                      # example data and the bundled GO release
+├── deploy/, Dockerfile        # running the app on a server
 ├── data-raw/                  # scripts that rebuild the example data
 ├── docs/                      # this guide and the project web page
 ├── man/figures/               # images used in the documentation

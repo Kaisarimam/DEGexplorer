@@ -70,14 +70,16 @@ footer{border-top:1px solid var(--line);margin-top:56px;padding-top:20px;padding
 <a class="btn main" href="https://github.com/Kaisarimam/DEGexplorer">Get it on GitHub</a><a class="btn" href="https://github.com/Kaisarimam/DEGexplorer/blob/main/docs/user-guide.md">Read the user guide</a>
 </div></header>
 <main>
-<figure><img src="images/app_volcano.png" width="1000" height="633" alt="Volcano plot in DEGexplorer with interferon genes labelled"><figcaption>The volcano tab with the example data that comes with the app.</figcaption></figure>
+<figure><img src="images/app_volcano.png" width="1400" height="886" alt="Volcano plot in DEGexplorer with interferon genes labelled"><figcaption>The volcano tab with the example data that comes with the app.</figcaption></figure>
 
 <h2>What you can do with it</h2>
 <ul>
 <li>Run DESeq2, limma-voom, edgeR or EBSeq on a count matrix, with covariates and paired designs.</li>
 <li>Load results from nf-core/differentialabundance, or any table with a fold change and a p-value.</li>
+<li>Test interactions (does the effect differ between groups?) and time courses.</li>
 <li>Draw volcano, MA, scatter, PCA and heatmap figures and export them at the size and resolution you need.</li>
-<li>Test GO, KEGG and MSigDB gene sets for 13 organisms, and draw the results as dot plots, networks and Sankey plots.</li>
+<li>Group genes by their expression profile with k-means or WGCNA.</li>
+<li>Test GO, KEGG and MSigDB gene sets for 13 organisms with over-representation analysis or GSEA, and draw the results as dot plots, networks and Sankey plots.</li>
 <li>Download an R script that repeats your analysis without the app.</li>
 </ul>
 
@@ -91,6 +93,7 @@ footer{border-top:1px solid var(--line);margin-top:56px;padding-top:20px;padding
 <div class="wrap"><table>
 <tr><th>Your question</th><th>Methods</th></tr>
 <tr><td>Which genes changed?</td><td>DESeq2, limma-voom, edgeR, EBSeq</td></tr>
+<tr><td>Does an effect differ between groups? Does expression change over time?</td><td>DESeq2, limma-voom, edgeR</td></tr>
 <tr><td>Which transcripts changed? (DTE)</td><td>DESeq2, limma-voom, edgeR, EBSeq</td></tr>
 <tr><td>Did a gene switch between its transcripts? (DTU)</td><td>edgeR diffSplice, limma diffSplice, DEXSeq, DRIMSeq, satuRn</td></tr>
 </table></div>

@@ -12,9 +12,9 @@ suppressPackageStartupMessages({
 })
 
 root <- if (file.exists("app.R")) "." else ".."
-for (f in c("utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
+for (f in c("hosting.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
             "plots_de.R", "plots_qc.R", "enrichment.R", "enrichment_tables.R",
-            "plots_enrichment.R", "gene_report.R", "de_analysis.R",
+            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "clusters.R", "interactive.R", "de_analysis.R",
             "annotation_sources.R", "transcripts.R", "dtu.R", "de_qc.R", "de_report.R", "gene_explorer.R")) {
   source(file.path(root, "R", f))
 }
@@ -1170,6 +1170,306 @@ for (eng in names(dtu_runs)) {
                  function(cl) isTRUE(all.equal(a[[cl]], num(b[[cl]][m]), tolerance = 1e-8)), logical(1)))
   }, logical(1))))
 }
+
+# ---- 20. interaction and time-course designs ------------------------------------------
+
+quiet_run <- function(...) suppressWarnings(suppressMessages(run_de_analysis(...)))
+#' Run a bundle's reproduce.R and compare every results table with the app's.
+bundle_reproduces <- function(rr, cols = c("log2FoldChange", "pvalue", "padj")) {
+  z <- tempfile(fileext = ".zip"); write_de_bundle(rr, z, qc = FALSE)
+  ex <- tempfile(); dir.create(ex); utils::unzip(z, exdir = ex)
+  owd <- setwd(ex); on.exit(setwd(owd))
+  st <- system2(file.path(R.home("bin"), "Rscript"), "reproduce.R", stdout = "log.txt", stderr = "log.txt")
+  if (st != 0) { cat(utils::tail(readLines("log.txt"), 5), sep = "\n"); return(FALSE) }
+  all(vapply(names(rr$results), function(id) {
+    b <- utils::read.delim(Sys.glob(file.path("reproduced", paste0(id, ".*.results.tsv")))[1], check.names = FALSE)
+    a <- rr$results[[id]]; m <- match(a$gene_id, b[[1]])
+    !anyNA(m) && nrow(a) == nrow(b) && all(vapply(intersect(cols, colnames(a)), function(cl)
+      isTRUE(all.equal(as.numeric(a[[cl]]), as.numeric(b[[cl]][m]), tolerance = 1e-7)), logical(1)))
+  }, logical(1)))
+}
+same <- function(a, b, tol = 1e-4) isTRUE(all.equal(unname(as.numeric(a)), unname(as.numeric(b)), tolerance = tol))
+
+set.seed(20); G20 <- 800
+ss20 <- expand.grid(rep = 1:3, treatment = c("ctrl", "drug"), genotype = c("WT", "KO"), stringsAsFactors = FALSE)
+ss20$sample <- paste0("s", seq_len(nrow(ss20))); ss20$batch <- rep(c("b1", "b2"), length.out = 12)
+ss20 <- ss20[, c("sample", "treatment", "genotype", "batch")]
+ty20 <- list(treatment = "factor", genotype = "factor", batch = "factor")
+L20 <- matrix(runif(G20, 5, 10), G20, 12)
+drug <- ss20$treatment == "drug"; ko <- ss20$genotype == "KO"
+L20[1:50, drug] <- L20[1:50, drug] + 1.5                     # the same effect in both genotypes
+L20[51:90, drug & ko] <- L20[51:90, drug & ko] + 2.5         # an effect in the knockout only
+cnt20 <- matrix(rnbinom(G20 * 12, mu = 2^L20, size = 20), G20, 12,
+                dimnames = list(sprintf("g%04d", 1:G20), ss20$sample))
+op20 <- list(design_type = "interaction", modifier = "genotype")
+sp20 <- design_spec("treatment", "batch", op20)
+cons20 <- rbind(model_contrast("interaction", sp20, "drug", "ctrl", "KO", "WT"),
+                model_contrast("within", sp20, "drug", "ctrl", "KO"),
+                model_contrast("within", sp20, "drug", "ctrl", "WT"))
+cd20 <- as.data.frame(lapply(ss20, factor), row.names = ss20$sample)
+cd20$genotype <- relevel(cd20$genotype, "WT")
+cd20k <- cd20; cd20k$genotype <- relevel(cd20k$genotype, "KO")
+f20 <- ~ batch + genotype * treatment
+runs20 <- list()
+for (eng in c("deseq2", "limma", "edger")) if (is.null(de_engine_missing(eng))) {
+  r <- quiet_run(cnt20, ss20, ss20$sample, "treatment", "batch", ty20, cons20, eng, op20); runs20[[eng]] <- r
+  x <- r$results[[1]]; hit <- x$gene_id[which(x$padj < 0.05)]
+  check(paste(eng, "interaction finds genotype-specific effects and leaves shared effects out"),
+        sum(sprintf("g%04d", 51:90) %in% hit) >= 32 && sum(sprintf("g%04d", 1:50) %in% hit) <= 4)
+  k <- r$kept; mm <- model.matrix(f20, cd20); mk <- model.matrix(f20, cd20k)
+  ref <- switch(eng,
+    deseq2 = suppressMessages({
+      d <- DESeq2::DESeq(DESeq2::DESeqDataSetFromMatrix(cnt20[k, ], cd20, f20), quiet = TRUE)
+      a <- DESeq2::results(d, name = "genotypeKO.treatmentdrug")
+      b <- DESeq2::results(d, contrast = list(c("treatment_drug_vs_ctrl", "genotypeKO.treatmentdrug")))
+      list(data.frame(lfc = a$log2FoldChange, p = a$pvalue, row.names = rownames(a)),
+           data.frame(lfc = b$log2FoldChange, p = b$pvalue, row.names = rownames(b))) }),
+    limma = lapply(list(mm, mk), function(m) {
+      f <- limma::eBayes(limma::lmFit(limma::voom(edgeR::calcNormFactors(edgeR::DGEList(cnt20[k, ])), m), m))
+      a <- limma::topTable(f, coef = if (identical(m, mm)) ncol(m) else "treatmentdrug", number = Inf, sort.by = "none")
+      data.frame(lfc = a$logFC, p = a$P.Value, row.names = rownames(a)) }),
+    edger = {
+      y <- edgeR::estimateDisp(edgeR::calcNormFactors(edgeR::DGEList(cnt20[k, ])), mm, robust = TRUE)
+      f <- edgeR::glmQLFit(y, mm, robust = TRUE); cv <- as.numeric(colnames(mm) %in% c("treatmentdrug", "genotypeKO:treatmentdrug"))
+      lapply(list(edgeR::glmQLFTest(f, coef = ncol(mm)), edgeR::glmQLFTest(f, contrast = cv)), function(t) {
+        a <- edgeR::topTags(t, n = Inf, sort.by = "none")$table; data.frame(lfc = a$logFC, p = a$PValue, row.names = rownames(a)) }) })
+  check(paste(eng, "interaction and within-level tests equal the package called directly"), all(vapply(1:2, function(i) {
+    b <- r$results[[i]]; m <- match(rownames(ref[[i]]), b$gene_id); same(ref[[i]]$lfc, b$log2FoldChange[m]) && same(ref[[i]]$p, b$pvalue[m]) }, NA)))
+  check(paste(eng, "interaction script reproduces every comparison"), bundle_reproduces(r))
+}
+if (requireNamespace("DESeq2", quietly = TRUE)) for (s in c("ashr", "apeglm")) if (requireNamespace(s, quietly = TRUE)) {
+  r <- quiet_run(cnt20, ss20, ss20$sample, "treatment", "batch", ty20, cons20[1:2, ], "deseq2", c(op20, shrink = s))
+  check(paste("interaction fold changes are shrunken with", s, "and p-values kept"), {
+    a <- r$results[[1]]; b <- runs20$deseq2$results[[1]]
+    all(c("log2FoldChange_mle", "lfcSE_mle") %in% colnames(a)) && same(a$pvalue[match(b$gene_id, a$gene_id)], b$pvalue) &&
+      sum(abs(a$log2FoldChange), na.rm = TRUE) < sum(abs(a$log2FoldChange_mle), na.rm = TRUE) })
+}
+if (is.null(de_engine_missing("limma"))) {
+  pb <- ss20; pb$donor <- rep(paste0("d", 1:3), 4)
+  r <- quiet_run(cnt20, pb, pb$sample, "treatment", "donor", c(ty20, donor = "factor"), cons20, "limma",
+                 c(op20, limma_block = "donor", limma_voom = "quality"))
+  check("limma interaction with a random block and quality weights", grepl("donor as a random block", r$formula) &&
+          any(grepl("consensus correlation", r$notes)) && !is.null(r$qc$sample_weights) && bundle_reproduces(r))
+}
+# donors 1-3 are wild type and 4-6 knockout, each measured with and without the drug
+ns20 <- ss20; ns20$donor <- paste0("d", ifelse(ko, 3, 0) + rep(1:3, 4)); tyn <- c(ty20, donor = "factor")
+check("donors nested in the genotype are recognised", {
+  v <- validate_model_design(ns20, ns20$sample, design_spec("treatment", "donor", op20), tyn, cons20); !length(v$errors) && any(grepl("nested", v$warnings)) })
+for (eng in names(runs20)) {
+  r <- quiet_run(cnt20, ns20, ns20$sample, "treatment", "donor", tyn, cons20, eng, op20)
+  cdn <- data.frame(geno = factor(ns20$genotype, levels = c("WT", "KO")), n = factor(rep(1:3, 4)), trt = factor(ns20$treatment), row.names = ns20$sample)
+  fn <- ~ geno + geno:n + geno:trt; mn <- model.matrix(fn, cdn); cv <- as.numeric(colnames(mn) == "genoKO:trtdrug") - as.numeric(colnames(mn) == "genoWT:trtdrug"); k <- r$kept
+  p <- switch(eng,   # the parameterisation in the DESeq2 vignette ("individuals nested within groups") and the edgeR guide
+    deseq2 = suppressMessages(DESeq2::results(DESeq2::DESeq(DESeq2::DESeqDataSetFromMatrix(cnt20[k, ], cdn, fn), quiet = TRUE), contrast = list("genoKO.trtdrug", "genoWT.trtdrug")))$pvalue,
+    edger = edgeR::glmQLFTest(edgeR::glmQLFit(edgeR::estimateDisp(edgeR::calcNormFactors(edgeR::DGEList(cnt20[k, ])), mn, robust = TRUE), mn, robust = TRUE), contrast = cv)$table$PValue,
+    limma = NULL)
+  check(paste(eng, "nested paired interaction", if (is.null(p)) "runs" else "equals the guide's nested model"), grepl("donor + treatment + genotype:treatment", r$formula, fixed = TRUE) &&
+          (if (is.null(p)) sum(r$results[[1]]$padj < 0.05) > 25 else same(p, r$results[[1]]$pvalue[match(k, r$results[[1]]$gene_id)], 1e-3)) && bundle_reproduces(r))
+}
+len20 <- matrix(rep(runif(G20, 500, 3000), 12), G20, 12, dimnames = dimnames(cnt20)); len20[1:200, ko] <- len20[1:200, ko] * 1.5   # shorter transcripts in one genotype
+t2g20 <- data.frame(transcript_id = rownames(cnt20), gene_id = sprintf("GENE%03d", rep(1:(G20 / 4), each = 4)), gene_name = NA, transcript_name = NA, transcript_biotype = NA, stringsAsFactors = FALSE)
+for (eng in intersect(c("deseq2", "edger"), names(runs20))) check(paste(eng, "interaction with gene-length offsets runs and its script repeats it"), {
+  r <- quiet_run(cnt20, ss20, ss20$sample, "treatment", "batch", ty20, cons20, eng, c(op20, length_offset = TRUE), lengths = len20)
+  isTRUE(r$length_offset) && !isTRUE(all.equal(r$results[[1]]$pvalue, runs20[[eng]]$results[[1]]$pvalue)) && bundle_reproduces(r) })
+if (requireNamespace("stageR", quietly = TRUE)) for (eng in names(runs20)[1:min(3, length(runs20))]) check(paste(eng, "transcript-level interaction with stage-wise testing"), {
+  r <- quiet_run(cnt20, ss20, ss20$sample, "treatment", "batch", ty20, cons20[1:2, ], eng, c(op20, feature_level = "transcript"), transcripts = list(tx2gene = t2g20))
+  x <- r$results[[1]]; r$level == "transcript" && all(c("stageR_gene_padj", "stageR_tx_padj", "parent_gene_id") %in% colnames(x)) && bundle_reproduces(r, c("log2FoldChange", "pvalue", "padj", "stageR_tx_padj")) &&
+    length(gsea_ranking(standardise_de_table(de_result_for_export(r, names(r$results)[1]))$data)$scores) == length(unique(x$parent_gene_id[is.finite(x$pvalue)])) })
+check("interaction comparisons survive a save and reload", {
+  f <- tempfile(fileext = ".csv"); utils::write.csv(de_contrasts_table(cons20, "batch", sp20), f, row.names = FALSE)
+  r <- read_design_contrasts(f)
+  identical(r$contrasts$kind, cons20$kind) && identical(r$contrasts$level_ref, cons20$level_ref) &&
+    r$design$type == "interaction" && r$design$with == "genotype" && r$blocking == "batch" })
+check("an interaction without all combinations is refused", {
+  v <- validate_model_design(ss20, ss20$sample[1:9], sp20, ty20, cons20); any(grepl("every combination", v$errors)) })
+check("group comparisons do not fit an interaction design", {
+  v <- validate_model_design(ss20, ss20$sample, sp20, ty20, data.frame(id = "a", variable = "treatment", reference = "ctrl", target = "drug"))
+  any(grepl("another kind of design", v$errors)) })
+check("EBSeq and DTU refuse interaction designs", all(vapply(c("ebseq", "edger_dtu"), function(e)
+  any(grepl("need DESeq2, limma-voom or edgeR", engine_design_errors(e, character(0), ty20, op20))), NA)))
+
+set.seed(21); ss21 <- expand.grid(rep = 1:3, time = c(0, 2, 6, 12, 24), group = c("WT", "KO"), stringsAsFactors = FALSE)
+ss21$sample <- paste0("t", seq_len(nrow(ss21))); ss21$time <- as.character(ss21$time)
+ss21 <- ss21[, c("sample", "group", "time")]; tt21 <- as.numeric(ss21$time) / 24; ko21 <- ss21$group == "KO"
+L21 <- matrix(runif(600, 5, 10), 600, 30)
+for (j in 1:30) {
+  L21[1:50, j] <- L21[1:50, j] + 3 * sin(pi * tt21[j])               # up and down again in both groups
+  L21[51:90, j] <- L21[51:90, j] + ko21[j] * 2.5 * tt21[j]           # rises in the knockout only
+  L21[91:130, j] <- L21[91:130, j] + ko21[j] * 1.8                   # shifted at every time point
+}
+cnt21 <- matrix(rnbinom(600 * 30, mu = 2^L21, size = 20), 600, 30, dimnames = list(sprintf("g%04d", 1:600), ss21$sample))
+ty21 <- list(group = "factor", time = "numeric")
+op21 <- list(design_type = "timecourse", time_var = "time", spline_df = 3)
+sp21 <- design_spec("group", character(0), op21)
+cons21 <- rbind(model_contrast("time", sp21, level = "WT"), model_contrast("profile", sp21, "KO", "WT"),
+                model_contrast("any", sp21, "KO", "WT"))
+cd21 <- data.frame(group = factor(ss21$group, levels = c("WT", "KO")), row.names = ss21$sample)
+b21 <- splines::ns(as.numeric(ss21$time), df = 3); for (j in 1:3) cd21[[paste0("s", j)]] <- b21[, j]
+f21 <- ~ group * (s1 + s2 + s3); m21 <- model.matrix(f21, cd21)
+genes21 <- function(i) sprintf("g%04d", i)
+for (eng in c("deseq2", "limma", "edger")) if (is.null(de_engine_missing(eng))) {
+  r <- quiet_run(cnt21, ss21, ss21$sample, "group", character(0), ty21, cons21, eng, op21); runs20[[paste0(eng, "_time")]] <- r
+  hits <- lapply(r$results, function(x) x$gene_id[which(x$padj < 0.05)])
+  check(paste(eng, "time course separates change over time, different profiles and constant shifts"),
+        mean(genes21(1:50) %in% hits[[1]]) > 0.95 && mean(genes21(51:90) %in% hits[[2]]) > 0.85 &&
+          sum(genes21(c(1:50, 91:130)) %in% hits[[2]]) <= 8 && mean(genes21(51:130) %in% hits[[3]]) > 0.9)
+  k <- r$kept; b <- r$results[[2]]
+  p <- switch(eng,
+    deseq2 = suppressMessages(DESeq2::results(DESeq2::DESeq(DESeq2::DESeqDataSetFromMatrix(cnt21[k, ], cd21, f21), test = "LRT",
+                                              reduced = ~ group + s1 + s2 + s3, quiet = TRUE))$pvalue),
+    limma = limma::topTable(limma::eBayes(limma::lmFit(limma::voom(edgeR::calcNormFactors(edgeR::DGEList(cnt21[k, ])), m21), m21)),
+                            coef = 6:8, number = Inf, sort.by = "none")$P.Value,
+    edger = { y <- edgeR::estimateDisp(edgeR::calcNormFactors(edgeR::DGEList(cnt21[k, ])), m21, robust = TRUE)
+      edgeR::glmQLFTest(edgeR::glmQLFit(y, m21, robust = TRUE), coef = 6:8)$table$PValue })
+  check(paste(eng, "time-profile test equals the package called directly"), same(p, b$pvalue[match(k, b$gene_id)], 1e-3))
+  check(paste(eng, "fitted changes at each time point are right"), {
+    e <- colMeans(b[b$gene_id %in% genes21(51:90), grep("^log2FC_time_", colnames(b))])
+    s <- r$results[[3]]; s <- colMeans(s[s$gene_id %in% genes21(91:130), grep("^log2FC_time_", colnames(s))])
+    length(e) == 5 && e[1] == 0 && abs(e[5] - 2.5) < 0.4 && all(abs(s - 1.8) < 0.4) })
+  check(paste(eng, "time-course script reproduces every comparison"), bundle_reproduces(r, c("log2FoldChange", "pvalue", "padj", "stat")))
+}
+if (is.null(de_engine_missing("limma"))) {
+  one <- ss21[ss21$group == "WT", ]; o1 <- design_spec("time", character(0), op21)
+  r <- quiet_run(cnt21, one, one$sample, "time", character(0), list(time = "numeric"), model_contrast("time", o1), "limma", op21)
+  check("time course in one group", r$formula == "~ ns(time, df = 3)" && sum(r$results[[1]]$padj < 0.05) >= 45)
+  check("time-course results load into the explorer tables", {
+    s <- standardise_de_table(r$results[[1]])$data; all(c("gene_id", "log2FoldChange", "padj") %in% colnames(s)) && nrow(s) == length(r$kept) })
+  check("run record states the question and the curve", {
+    x <- de_run_record(runs20$limma_time); any(grepl("Does the change over time differ between KO and WT", x)) && any(grepl("natural cubic spline, df = 3", x)) })
+  for (p in list(runs20$limma, runs20$limma_time, r)) invisible(ggplot2::ggplotGrob(design_profile_plot(p, p$kept[1:2])))
+  check("profile plots draw for each design", TRUE)
+}
+check("time points with units are read as numbers", identical(parse_time_values(c("0h", "6h", "", "24 h")), c(0, 6, NA, 24)) &&
+        identical(parse_time_values(c("T1.5", "T2")), c(1.5, 2)) && is.null(parse_time_values(c("6h", "2d"))) && is.null(parse_time_values(c("early", "late"))))
+if (is.null(de_engine_missing("limma"))) check("the simulated examples run and recover what was planted", {
+  x <- simulate_design_example("interaction"); sp <- list(type = "interaction", main = "treatment", modifier = "genotype")
+  r <- quiet_run(x$counts, x$sheet, x$sheet$sample, "treatment", character(0), x$types, model_contrast("interaction", sp, "drug", "control", "KO", "WT"), "limma", list(design_type = "interaction", modifier = "genotype"))$results[[1]]
+  h <- r$gene_id[r$padj < 0.05]; y <- simulate_design_example("timecourse"); st <- y$sheet; st$time <- parse_time_values(st$time)
+  q <- quiet_run(y$counts, st, st$sample, "group", character(0), list(group = "factor", time = "numeric"), model_contrast("profile", design_spec("group", character(0), op21), "treated", "control"), "limma", op21)$results[[1]]
+  g <- q$gene_id[q$padj < 0.05]; n <- function(p, v) sum(startsWith(v, p))
+  n("KOonly", h) > 75 && n("Lost", h) > 60 && n("Reversed", h) > 35 && n("Shared", h) <= 8 && n("Early", g) > 70 && n("Late", g) > 75 && n("Both", g) <= 10 && n("Level", g) <= 6 &&
+    identical(x$counts, simulate_design_example("interaction")$counts) })
+check("too flexible a curve is refused", any(grepl("at most 4", validate_model_design(
+  ss21, ss21$sample, design_spec("group", character(0), modifyList(op21, list(spline_df = 5))), ty21, cons21)$errors)))
+check("time given as a factor is refused with an explanation", any(grepl("must hold numbers", validate_model_design(
+  ss21, ss21$sample, sp21, list(group = "factor", time = "factor"), cons21)$errors)))
+
+# ---- 21. GSEA ------------------------------------------------------------------------------
+
+if (requireNamespace("fgsea", quietly = TRUE)) {
+  set.seed(22); g22 <- sprintf("GENE%04d", 1:2000); z22 <- rnorm(2000); z22[1:60] <- z22[1:60] + 1.2; z22[61:120] <- z22[61:120] - 1.2
+  de22 <- data.frame(gene_id = g22, display_gene = g22, log2FoldChange = z22 / 3, pvalue = 2 * pnorm(-abs(z22)), baseMean = 100, stat = z22)
+  de22$padj <- p.adjust(de22$pvalue, "BH")
+  gmt22 <- tempfile(fileext = ".gmt")
+  sets22 <- c(list(UP_SET = g22[1:60], DOWN_SET = g22[61:120], UP_COPY = g22[5:60]), setNames(lapply(1:40, function(i) sample(g22, 50)), paste0("RANDOM_", 1:40)))
+  writeLines(vapply(names(sets22), function(n) paste(c(n, "test", tolower(sets22[[n]])), collapse = "\t"), ""), gmt22)
+  gs22 <- run_gsea(de22, "CUSTOM", custom = read_gmt(gmt22))
+  check("GSEA finds the planted sets with the right direction, matching genes whatever their case", {
+    t <- gs22$table; t$ID[1:3] %in% c("UP_SET", "DOWN_SET", "UP_COPY") |> all() && t$NES[t$ID == "UP_SET"] > 1.5 && t$NES[t$ID == "DOWN_SET"] < -1.5 &&
+      sum(t$p.adjust < 0.05) <= 5 && gs22$rank_by == "stat" })
+  check("the running score reaches the enrichment score fgsea reports", all(vapply(1:5, function(i) {
+    r <- gsea_running_score(gs22$stats, gs22$sets[[gs22$table$ID[i]]])$score; isTRUE(all.equal(r[which.max(abs(r))], gs22$table$enrichmentScore[i], tolerance = 1e-6)) }, NA)))
+  check("GSEA equals fgsea called directly", { set.seed(42)
+    d <- as.data.frame(fgsea::fgseaMultilevel(lapply(sets22, tolower), setNames(sort(z22, decreasing = TRUE), tolower(g22[order(-z22)])), minSize = 10, maxSize = 500, eps = 0, nPermSimple = 10000,
+                                              BPPARAM = BiocParallel::SerialParam()))
+    m <- match(d$pathway, gs22$table$ID); same(d$ES, gs22$table$enrichmentScore[m], 1e-8) && max(abs(d$NES - gs22$table$NES[m])) < 0.05 })
+  check("a repeated set is marked", { t <- gs22$table; sum(t$independent[t$ID %in% c("UP_SET", "UP_COPY")]) == 1 && t$independent[t$ID == "DOWN_SET"] })
+  check("ranking falls back to signed p-values without a signed statistic", {
+    d <- de22; d$stat <- abs(d$stat); r <- gsea_ranking(d, "stat"); d$pvalue[1:3] <- 0; r0 <- gsea_ranking(d)
+    r$by == "signed_p" && !is.null(r$note) && all(is.finite(r0$scores)) && all(names(r0$scores)[c(1:3, 1998:2000)] %in% g22) })
+  check("transcript tables are ranked once per gene", {
+    d <- de22[1:200, ]; d$parent_gene_id <- rep(sprintf("G%03d", 1:100), 2); r <- gsea_ranking(d); length(r$scores) == 100 && !anyDuplicated(names(r$scores)) })
+  for (w in GSEA_PLOTS) { f <- tempfile(fileext = ".png"); export_plot(build_gsea_figure(w, gs22, de22, ids = c("UP_SET", "DOWN_SET")), f, "png", 8, 6, 72) }
+  check("GSEA figures draw", TRUE)
+  check("GSEA script repeats the run", {
+    z <- tempfile(fileext = ".zip"); write_gsea_bundle(gs22, de22, z); x <- tempfile(); dir.create(x); utils::unzip(z, exdir = x)
+    o <- setwd(x); st <- system2(file.path(R.home("bin"), "Rscript"), "reproduce_gsea.R", stdout = FALSE, stderr = FALSE); r <- utils::read.csv("gsea_reproduced.csv"); setwd(o)
+    st == 0 && same(r$pval[match(gs22$table$ID, r$pathway)], gs22$table$pvalue, 1e-8) })
+  if (identical(go_release_sets()$t2g$ontology[1] %in% c("BP", "MF", "CC"), TRUE)) check("GSEA runs on the bundled GO release", {
+    ann <- read_table_auto(file.path(root, "data", "example_annotation.tsv.gz")); x <- standardise_de_table(read_table_auto(file.path(root, "data", "example_deseq2_results.tsv.gz")))$data
+    x <- apply_gene_annotation(x, read_gene_annotation(file.path(root, "data", "example_annotation.tsv.gz")))$data
+    r <- run_gsea(x, "GOREL_CC", symbol_map = enrichment_symbol_map(x)); nrow(r$table) > 300 && any(r$table$p.adjust < 0.05) && all(strsplit(r$table$geneID[1], "/")[[1]] %in% x$gene_id) })
+}
+
+# ---- 22. batch-corrected views and clusters ---------------------------------------------------
+
+set.seed(23); m23 <- expand.grid(rep = 1:4, time = c("0h", "6h", "12h", "24h"), stringsAsFactors = FALSE)
+m23$sample <- paste0("s", 1:16); m23$batch <- rep(c("b1", "b2"), 8); m23$condition <- m23$time; m23 <- m23[, c("sample", "time", "batch", "condition")]
+x23 <- matrix(rnorm(400 * 16, 8, 0.25), 400, 16, dimnames = list(sprintf("g%03d", 1:400), m23$sample)); t23 <- match(m23$time, c("0h", "6h", "12h", "24h")) - 1
+x23[1:80, ] <- x23[1:80, ] + rep(t23, each = 80); x23[81:140, ] <- x23[81:140, ] - rep(t23, each = 60)
+x23b <- x23; x23b[, m23$batch == "b2"] <- x23b[, m23$batch == "b2"] + rnorm(400, 0, 1.5)
+if (requireNamespace("limma", quietly = TRUE)) {
+  check("batch correction removes the batch and keeps the time effect", {
+    r <- remove_batch_log(x23b, m23$batch, m23$condition); d <- rowMeans(r[, m23$batch == "b1"]) - rowMeans(r[, m23$batch == "b2"])
+    max(abs(d)) < 1e-8 && same(rowMeans(r[1:80, m23$time == "24h"]) - rowMeans(r[1:80, m23$time == "0h"]), rowMeans(x23b[1:80, m23$time == "24h"]) - rowMeans(x23b[1:80, m23$time == "0h"]), 1e-6) })
+  check("a batch confounded with the groups is refused", inherits(try(remove_batch_log(x23, rep(c("a", "b"), each = 8), rep(c("a", "b"), each = 8)), silent = TRUE), "try-error"))
+}
+if (requireNamespace("sva", quietly = TRUE)) check("ComBat-seq returns counts with the batch removed", {
+  cn <- matrix(rnbinom(400 * 16, mu = 2^x23b, size = 30), 400, 16, dimnames = dimnames(x23)); r <- remove_batch_counts(cn, m23$batch, m23$condition)
+  f <- function(x) { l <- log2(t(t(x) / colSums(x)) * 1e6 + 1); median(abs(rowMeans(l[, m23$batch == "b1"]) - rowMeans(l[, m23$batch == "b2"]))) }
+  all(r >= 0) && all(r == round(r)) && f(r) < f(cn) / 4 })
+p23 <- cluster_profiles(x23, m23, rownames(x23)[1:140], "time")
+k23 <- run_kmeans(p23, 2)
+check("profiles follow the time order and k-means separates rising from falling genes",
+      identical(colnames(p23$z), c("0h", "6h", "12h", "24h")) && all(k23$cluster[1:80] == 1) && all(k23$cluster[81:140] == 2))
+check("two clusters are suggested", attr(suggest_k(p23$z, 2:5), "best") == 2)
+check("with two groups the samples are the profile", { s <- m23$sample[m23$time %in% c("0h", "24h")]; p <- cluster_profiles(x23, m23[m23$sample %in% s, ], rownames(x23)[1:50], "time"); p$by_sample && ncol(p$z) == 8 })
+check("cluster table and gene sets agree", { t <- cluster_table(k23); g <- cluster_gene_sets(k23); nrow(t) == 140 && identical(unname(lengths(g)), c(80L, 60L)) })
+for (o in list(make_cluster_profiles(k23), make_cluster_heatmap(k23, x23, m23, "time"), make_k_plot(suggest_k(p23$z, 2:4)))) { f <- tempfile(fileext = ".png"); export_plot(o, f, "png", 7, 5, 72) }
+check("cluster figures draw", TRUE)
+if (requireNamespace("WGCNA", quietly = TRUE)) {
+  w23 <- run_wgcna(x23, m23, n_genes = 400, min_module = 20)
+  check("WGCNA finds the two co-expressed groups and leaves noise out", {
+    a <- w23$cluster[sprintf("g%03d", 1:80)]; b <- w23$cluster[sprintf("g%03d", 81:140)]
+    max(table(a)) >= 76 && max(table(b)) >= 57 && names(which.max(table(a))) != names(which.max(table(b))) && !exists("cor", envir = globalenv(), inherits = FALSE) })
+  check("module eigengenes follow time", { d <- module_traits(w23, m23, "time"); nrow(d) >= 2 && max(abs(d$r)) > 0.95 })
+  check("WGCNA script repeats the modules", { z <- tempfile(fileext = ".zip"); write_cluster_bundle(w23, x23, m23, NULL, z); x <- tempfile(); dir.create(x); utils::unzip(z, exdir = x)
+    o <- setwd(x); st <- system2(file.path(R.home("bin"), "Rscript"), "reproduce_clusters.R", stdout = FALSE, stderr = FALSE); r <- utils::read.csv("clusters_reproduced.csv"); setwd(o)
+    st == 0 && all(r$cluster == w23$cluster[r$gene_id]) })
+  check("WGCNA with too few samples says so", inherits(e <- try(run_wgcna(x23[, 1:6], m23[1:6, ]), silent = TRUE), "try-error") && grepl("at least 8", e))
+}
+
+# ---- 23. isoform switches, interactive figures, SVG --------------------------------------------
+
+if (is.null(de_engine_missing("edger_dtu"))) {
+  set.seed(24); G24 <- 300; tx24 <- data.frame(transcript_id = sprintf("ENST%05d", 1:(3 * G24)), gene_id = rep(sprintf("ENSG%05d", 1:G24), each = 3),
+    gene_name = rep(sprintf("SYM%d", 1:G24), each = 3), transcript_name = sprintf("SYM%d-20%d", rep(1:G24, each = 3), 1:3),
+    transcript_biotype = rep(c("protein_coding", "retained_intron", "protein_coding"), G24), stringsAsFactors = FALSE)
+  pr <- matrix(rep(c(0.6, 0.25, 0.15), G24), nrow = 3); pt <- pr; pt[1:2, 1:25] <- c(0.25, 0.6); ge <- 2^runif(G24, 7, 10)
+  c24 <- sapply(1:8, function(j) rnbinom(3 * G24, mu = as.vector((if (j <= 4) pr else pt)) * rep(ge, each = 3), size = 25)); dimnames(c24) <- list(tx24$transcript_id, paste0("s", 1:8))
+  s24 <- data.frame(sample = colnames(c24), condition = rep(c("ctrl", "treat"), each = 4), stringsAsFactors = FALSE)
+  k24 <- data.frame(id = "treat_vs_ctrl", variable = "condition", reference = "ctrl", target = "treat", stringsAsFactors = FALSE)
+  r24 <- quiet_run(c24, s24, s24$sample, "condition", character(0), list(condition = "factor"), k24, "edger_dtu", list(feature_level = "dtu"), transcripts = list(tx2gene = tx24))
+  w24 <- isoform_switches(r24, "treat_vs_ctrl")
+  check("isoform switches are found with the right transcripts", {
+    true <- sprintf("ENSG%05d", 1:25); i <- w24$gene_id %in% true
+    sum(i) >= 23 && sum(!i) <= 2 && all(grepl("-202$", w24$gains[i])) && all(grepl("-201$", w24$loses[i])) && all(w24$main_changes[i]) && all(w24$biotype_changes[i]) })
+  check("no switch is called at an impossible threshold", nrow(isoform_switches(r24, "treat_vs_ctrl", min_change = 0.95)) == 0)
+  check("switch table and figure", nrow(isoform_switch_display(w24, r24, "treat_vs_ctrl")) == nrow(w24) && inherits(ggplot2::ggplotGrob(make_switch_plot(r24, "treat_vs_ctrl")), "gtable"))
+  check("the bundle holds the switch table", { z <- tempfile(fileext = ".zip"); write_de_bundle(r24, z, qc = FALSE); "results/treat_vs_ctrl.isoform_switches.tsv" %in% sub("^\\./", "", utils::unzip(z, list = TRUE)$Name) })
+}
+if (HAS_PLOTLY) check("interactive figures build and carry gene ids", {
+  dd <- classify_degs(data.frame(gene_id = sprintf("g%d", 1:3000), display_gene = sprintf("S<%d>", 1:3000), log2FoldChange = rnorm(3000, 0, 1.5), padj = runif(3000)^3, baseMean = 2^runif(3000, 0, 12)))
+  col <- list(up = "#D6604D", down = "#4393C3", ns = "#BFBFBF")
+  b <- lapply(list(live_volcano(dd, 0.05, 1, col, "g1", default_style()), live_ma(dd, 1, col, "g1", default_style()),
+                   live_scatter(data.frame(gene_id = dd$gene_id, x = runif(3000), y = runif(3000)), dd, col, "g1", default_style(), "a", "b", "log2 CPM")), plotly::plotly_build)
+  n <- vapply(b, function(p) sum(vapply(p$x$data, function(t) length(t$key), 0L)), 0L)
+  q <- plotly::plotly_build(live_pca(run_pca(x23), m23, "time", "batch")); all(n == 3000) && length(q$x$data) == 8 && !any(grepl("S<", unlist(b[[1]]$x$data[[1]]$text))) })
+check("MSigDB names keep gene names in capitals", identical(pretty_msigdb_name(c("HALLMARK_E2F_TARGETS", "HALLMARK_INTERFERON_ALPHA_RESPONSE", "HALLMARK_MYC_TARGETS_V1", "REACTOME_DNA_REPAIR")),
+  c("E2F targets", "Interferon alpha response", "MYC targets V1", "DNA repair")))
+check("hosted mode is off here and can be switched on", { old <- Sys.getenv("DEGEXPLORER_HOSTED"); a <- is_hosted(); Sys.setenv(DEGEXPLORER_HOSTED = "true"); b <- is_hosted() && max_upload_mb() == 300 && !is.null(hosting_notice())
+  if (nzchar(old)) Sys.setenv(DEGEXPLORER_HOSTED = old) else Sys.unsetenv("DEGEXPLORER_HOSTED"); !a && b })
+if (nzchar(Sys.which("zip"))) check("a zip with paths outside its folder is refused", { w <- tempfile(); dir.create(file.path(w, "in"), recursive = TRUE); writeLines("x", file.path(w, "evil.txt")); writeLines("y", file.path(w, "in", "ok.txt"))
+  o <- setwd(file.path(w, "in")); utils::zip("../bad.zip", "../evil.txt", flags = "-q", zip = "zip"); utils::zip("../good.zip", "ok.txt", flags = "-q", zip = "zip"); setwd(o)
+  e <- tryCatch(safe_unzip(file.path(w, "bad.zip"), tempfile()), error = conditionMessage); g <- tempfile(); safe_unzip(file.path(w, "good.zip"), g)
+  is.character(e) && file.exists(file.path(g, "ok.txt")) })
+check("a tx2gene table keeps the transcript biotypes", { f <- tempfile(fileext = ".tsv")
+  .write_tsv(data.frame(transcript_id = c("T1", "T2"), gene_id = "G1", gene_name = "A", transcript_biotype = c("protein_coding", "retained_intron")), f)
+  identical(merge_tx2gene(c("T1", "T2"), read_tx2gene(f))$transcript_biotype, c("protein_coding", "retained_intron")) })
+check("figures export as SVG with text kept as text", { f <- tempfile(fileext = ".svg"); export_plot(ggplot2::ggplot(data.frame(x = 1:3, y = 1:3), ggplot2::aes(x, y)) + ggplot2::geom_point() + ggplot2::ggtitle("Label here"), f, "svg", 5, 4)
+  x <- paste(readLines(f, warn = FALSE), collapse = " "); grepl("<svg", x) && (!requireNamespace("svglite", quietly = TRUE) || grepl("Label here", x)) })
+check("labels sort by the numbers in them and references are guessed", identical(natural_sort(c("t12", "t2", "t0")), c("t0", "t2", "t12")) &&
+        default_reference(c("KO", "WT")) == "WT" && default_reference(c("drug", "DMSO")) == "DMSO" && default_reference(c("a", "b")) == "a")
 
 # runApp() would otherwise source R/*.R alphabetically before app.R, and
 # annotation_sources.R needs organisms.R first.

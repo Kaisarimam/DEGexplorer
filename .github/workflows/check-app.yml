@@ -34,6 +34,8 @@ jobs:
             any::openxlsx
             any::gridExtra
             any::zip
+            any::plotly
+            any::svglite
 
       - name: Parse every source file
         run: |

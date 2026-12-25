@@ -63,7 +63,7 @@ read_transcript_matrix <- function(path) {
 read_tx2gene <- function(path) {
   if (grepl("\\.(gtf|gff|gff3)(\\.gz)?$", path, ignore.case = TRUE)) {
     t <- gtf_transcript_table(path)
-    return(t[, c("transcript_id", "gene_id", "gene_name", "transcript_name"), drop = FALSE])
+    return(t[, intersect(c("transcript_id", "gene_id", "gene_name", "transcript_name", "transcript_biotype"), colnames(t)), drop = FALSE])
   }
   df <- read_table_auto(path)
   key <- tolower(gsub("[^A-Za-z0-9_]", "", colnames(df)))
@@ -71,10 +71,12 @@ read_tx2gene <- function(path) {
   gi <- match(GENE_ID_COLUMNS, key); gi <- gi[!is.na(gi) & gi != ti][1]; if (is.na(gi)) gi <- setdiff(seq_along(df), ti)[1]
   ni <- match(c("gene_name", "genename", "symbol"), key); ni <- ni[!is.na(ni)][1]
   tn <- match(c("transcript_name", "txname", "tx_name"), key); tn <- tn[!is.na(tn)][1]
+  bt <- match(c("transcript_biotype", "transcript_type", "tx_biotype", "biotype"), key); bt <- bt[!is.na(bt)][1]
   if (is.na(gi)) stop("A transcript-to-gene table needs at least two columns (transcript, gene).")
   data.frame(transcript_id = sub("\\|.*$", "", as.character(df[[ti]])), gene_id = as.character(df[[gi]]),
              gene_name = if (!is.na(ni)) as.character(df[[ni]]) else NA_character_,
              transcript_name = if (!is.na(tn)) as.character(df[[tn]]) else NA_character_,
+             transcript_biotype = if (!is.na(bt)) as.character(df[[bt]]) else NA_character_,
              stringsAsFactors = FALSE)
 }
 

@@ -40,6 +40,16 @@
         grDevices::png(filename = file, width = width, height = height,
                        units = "in", res = dpi, bg = "white"))
     )
+  } else if (format == "svg") {
+    # svglite keeps text as text, so labels stay editable in Illustrator or Inkscape
+    c(
+      if (requireNamespace("svglite", quietly = TRUE)) list(
+        list(name = "svglite", fun = function()
+          svglite::svglite(filename = file, width = width, height = height, bg = "white"))),
+      if (isTRUE(capabilities("cairo"))) list(
+        list(name = "svg", fun = function()
+          grDevices::svg(filename = file, width = width, height = height, onefile = TRUE, bg = "white")))
+    )
   } else if (format == "png") {
     list(
       list(name = "png", fun = function()
@@ -97,12 +107,12 @@
 }
 
 #' Save a ggplot, ggraph, patchwork, pheatmap, gtable or raw grob to TIFF,
-#' PDF or PNG at publication quality.
+#' PDF, SVG or PNG at publication quality.
 #'
 #' The figure is rendered to a private temp file carrying the correct extension
 #' and only copied to the download target once it has been verified non-empty,
 #' so a half-written file is never served to the browser.
-export_plot <- function(plot_obj, file, format = c("tiff", "pdf", "png"),
+export_plot <- function(plot_obj, file, format = c("tiff", "pdf", "png", "svg"),
                         width = 7, height = 6, dpi = 300) {
   format <- match.arg(format)
   width  <- .safe_dim(width, 7)
@@ -144,7 +154,7 @@ export_plot <- function(plot_obj, file, format = c("tiff", "pdf", "png"),
 #'
 #' @return NULL on success, or the error message (so the caller can also raise
 #'   a Shiny notification).
-export_plot_safe <- function(plot_obj, file, format = c("tiff", "pdf", "png"),
+export_plot_safe <- function(plot_obj, file, format = c("tiff", "pdf", "png", "svg"),
                              width = 7, height = 6, dpi = 300) {
   format <- match.arg(format)
   res <- tryCatch({ export_plot(plot_obj, file, format, width, height, dpi); NULL },
@@ -163,6 +173,44 @@ export_plot_safe <- function(plot_obj, file, format = c("tiff", "pdf", "png"),
   }, error = function(e) FALSE)
   if (!isTRUE(note)) writeLines(msg, file)
   invisible(res)
+}
+
+#' File formats offered under every figure: PDF and SVG are vector, PNG and TIFF pixels.
+FIGURE_FORMATS <- c(PDF = "pdf", SVG = "svg", PNG = "png", TIFF = "tiff")
+FIGURE_MIME <- c(pdf = "application/pdf", svg = "image/svg+xml", png = "image/png", tiff = "image/tiff")
+
+#' One row of download buttons, "<prefix>_pdf", "<prefix>_svg" ...
+figure_buttons <- function(prefix, width = 3) {
+  shiny::fluidRow(class = "fig-buttons", lapply(names(FIGURE_FORMATS), function(l)
+    shiny::column(width, shiny::downloadButton(paste0(prefix, "_", FIGURE_FORMATS[[l]]), l, class = "btn-block"))))
+}
+
+#' Server half of figure_buttons(). Every format takes the same path, and a failure is
+#' reported (notification, plus a page inside the file) so no button ever looks dead.
+#'
+#' @param obj_fun function (or reactive) returning the figure
+#' @param stem    file-name stem, or a function returning it
+#' @param w,h,dpi functions returning the size in inches and the resolution
+register_figure <- function(output, prefix, obj_fun, stem, session, w, h, dpi) {
+  for (fmt in unname(FIGURE_FORMATS)) local({
+    f <- fmt
+    output[[paste0(prefix, "_", f)]] <- shiny::downloadHandler(
+      filename = function() stamp_name(if (is.function(stem)) stem() else stem, f),
+      contentType = FIGURE_MIME[[f]],
+      content = function(file) {
+        obj <- tryCatch(obj_fun(), error = function(e) e)
+        if (inherits(obj, "error")) {
+          msg <- conditionMessage(obj)
+          shiny::showNotification(paste0("Could not build the figure", if (nzchar(msg)) paste0(": ", msg) else "."),
+                                  type = "error", duration = 15, session = session)
+          export_plot_safe(NULL, file, f, w(), h(), dpi())
+          return(invisible())
+        }
+        err <- export_plot_safe(obj, file, f, w(), h(), dpi())
+        if (!is.null(err)) shiny::showNotification(paste0(toupper(f), " export failed: ", err),
+                                                   type = "error", duration = 15, session = session)
+      })
+  })
 }
 
 #' Resolve pasted free text into gene ids, matching on symbol first then id.
@@ -193,7 +241,7 @@ GENE_SELECT_MODES <- c(
   "Down-regulated only (top N)"           = "top_down",
   "Select genes (searchable)"             = "dropdown",
   "Paste my own gene list"                = "user_list",
-  "Genes from an enriched pathway"        = "pathway"
+  "Genes from a gene set or cluster"      = "pathway"
 )
 
 #' Central resolver: turn a selection mode plus its parameters into gene ids.

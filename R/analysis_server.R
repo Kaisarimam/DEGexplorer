@@ -12,6 +12,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     counts = NULL, counts_ann = NULL, annot = NULL, source = "",
     len_file = NULL, len_gtf = NULL, len_label = "",
     sheet = NULL, types = list(), contrasts = empty_contrasts(),
+    model_contrasts = list(),    # comparisons of the interaction and time-course designs
     result = NULL, explored = NULL,
     # transcript level
     tx_counts = NULL,            # transcript -> gene columns that came with the counts
@@ -31,6 +32,16 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
                       selected = if (!is.null(cur) && cur %in% ch) cur else if (dtu) "edger_dtu" else "deseq2")
   }, ignoreInit = TRUE)
 
+  # DTU and EBSeq have no interaction or time-course models: go back to comparing groups.
+  observe({
+    if ((identical(level(), "dtu") || identical(input$a_engine, "ebseq")) && !identical(input$a_design %||% "groups", "groups")) {
+      updateRadioButtons(session, "a_design", selected = "groups")
+      showNotification("Interaction and time-course designs need DESeq2, limma-voom or edgeR on genes or transcripts; the design was set back to comparing groups.", type = "message", duration = 10)
+    }
+  })
+  output$a_has_result <- renderText(if (is.null(av$result)) "no" else "yes")
+  outputOptions(output, "a_has_result", suspendWhenHidden = FALSE)
+
   variables <- reactive(names(av$types))
   factor_vars <- reactive({
     v <- variables(); v[vapply(v, function(x) identical(av$types[[x]], "factor"), logical(1))]
@@ -49,7 +60,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     av$len_file <- NULL   # a lengths file belongs to its own matrix; a GTF still applies
     av$overdisp <- NULL; av$quant_note <- NULL; av$ngvec <- NULL; av$tx_counts <- NULL
     av$sheet <- design_scaffold(colnames(m)); av$types <- list()
-    av$contrasts <- empty_contrasts(); av$result <- NULL; av$explored <- NULL
+    av$contrasts <- empty_contrasts(); av$model_contrasts <- list(); av$result <- NULL; av$explored <- NULL
   }
 
   load_counts <- function(path, label, gene_level = FALSE) {
@@ -71,9 +82,11 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
   observeEvent(input$a_quant_read, {
     root <- NULL
     if (!is.null(input$a_quant_zip)) {
-      root <- file.path(tempdir(), paste0("quant_", as.integer(Sys.time())))
-      dir.create(root); utils::unzip(input$a_quant_zip$datapath, exdir = root)
-    } else if (nzchar(trimws(input$a_quant_path %||% ""))) {
+      root <- tempfile("quant_")
+      z <- tryCatch(safe_unzip(input$a_quant_zip$datapath, root), error = function(e) e)
+      if (inherits(z, "error")) { showNotification(conditionMessage(z), type = "error", duration = 15); return() }
+      on.exit(unlink(root, recursive = TRUE), add = TRUE)   # everything needed is read below
+    } else if (!is_hosted() && nzchar(trimws(input$a_quant_path %||% ""))) {
       root <- path.expand(trimws(input$a_quant_path))
     }
     if (is.null(root)) { showNotification("Give a folder path or a .zip of the quantification folders.", type = "warning"); return() }
@@ -188,6 +201,26 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
   }
 
   observeEvent(input$a_use_example, {
+    kind <- input$a_example %||% "paired"
+    if (kind != "paired") {
+      x <- simulate_design_example(kind)
+      set_counts(x$counts, sprintf("simulated %s example", if (kind == "interaction") "interaction" else "time-course"))
+      av$sheet <- x$sheet; av$types <- x$types
+      if (identical(level(), "dtu") || identical(level(), "transcript")) updateRadioButtons(session, "a_level", selected = "gene")
+      if (!(input$a_engine %||% "deseq2") %in% c("deseq2", "limma", "edger")) updateSelectInput(session, "a_engine", selected = "deseq2")
+      pending_design(if (kind == "interaction") list(type = "interaction", main = "treatment", modifier = "genotype") else
+        list(type = "timecourse", time = "time", group = "group", df = 3))
+      updateRadioButtons(session, "a_design", selected = kind)
+      sp <- if (kind == "interaction") list(type = kind, main = "treatment", modifier = "genotype") else list(type = kind, main = "group", time = "time", df = 3)
+      cn <- if (kind == "interaction") rbind(model_contrast("interaction", sp, "drug", "control", "KO", "WT"), model_contrast("within", sp, "drug", "control", "WT"),
+                                             model_contrast("within", sp, "drug", "control", "KO"))
+            else rbind(model_contrast("profile", sp, "treated", "control"), model_contrast("any", sp, "treated", "control"),
+                       model_contrast("time", sp, level = "control"), model_contrast("time", sp, level = "treated"))
+      m <- av$model_contrasts; m[[kind]] <- cn; av$model_contrasts <- m
+      if (kind == "interaction") updateSelectInput(session, "a_main", choices = c("genotype", "treatment"), selected = "treatment")
+      showNotification("Simulated example loaded with its design. Gene names say what was planted, for example KOonly_001. Press Run analysis.", type = "message", duration = 10)
+      return()
+    }
     r <- tryCatch({
       load_counts(app_file("data", "example_rsem_gene_counts.tsv.gz"),
                   "bundled example (6 samples, RSEM counts)", gene_level = TRUE)
@@ -203,11 +236,13 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
       av$sheet <- sh
       if ("condition" %in% colnames(sh)) {
         lv <- sort(unique(sh$condition[nzchar(sh$condition)]))
-        ref <- if ("control" %in% lv) "control" else lv[1]
+        ref <- default_reference(lv)
         tg <- setdiff(lv, ref)
         if (length(tg)) av$contrasts <- data.frame(
           id = contrast_id("condition", tg, ref), variable = "condition",
           reference = ref, target = tg, stringsAsFactors = FALSE)
+        if ("donor" %in% colnames(sh)) pending_covars("donor")   # the example is paired by donor
+        updateRadioButtons(session, "a_design", selected = "groups")
       }
       NULL
     }, error = function(e) conditionMessage(e))
@@ -317,18 +352,145 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     input, output, session, "a",
     get_sheet = function() av$sheet, set_sheet = function(x) av$sheet <- x,
     get_types = function() av$types, set_types = function(x) av$types <- x,
-    on_remove = function(v) av$contrasts <- av$contrasts[av$contrasts$variable != v, , drop = FALSE])
+    on_remove = function(v) {
+      av$contrasts <- av$contrasts[av$contrasts$variable != v, , drop = FALSE]
+      av$model_contrasts <- list()
+    })
+
+  # ---- the question asked: groups, interaction or time course --------------------------
+
+  design <- reactive(input$a_design %||% "groups")
+  pending_design <- reactiveVal(NULL)   # selections named by a loaded comparisons file
+  wanted <- function(field, current) pending_design()[[field]] %||% isolate(input[[current]])
+
+  time_choices <- reactive({
+    v <- variables()
+    v[vapply(v, function(x) length(unique(stats::na.omit(parse_time_values(av$sheet[[x]])))) > 1, logical(1))]
+  })
+  time_var <- reactive({ t <- input$a_time %||% ""; if (t %in% time_choices()) t else "" })
+  tc_group <- reactive({ g <- input$a_tc_group %||% ""; if (g %in% setdiff(factor_vars(), time_var())) g else "" })
+  modifier <- reactive({ m <- input$a_modifier %||% ""; if (m %in% setdiff(factor_vars(), input$a_main)) m else "" })
+
+  #' The variable the comparisons are between (time itself for a one-group time course).
+  main_var <- reactive({
+    if (identical(design(), "timecourse")) (if (nzchar(tc_group())) tc_group() else time_var()) else input$a_main %||% ""
+  })
+  covars <- reactive(setdiff(input$a_covars %||% character(0),
+                             c(main_var(), if (design() == "interaction") modifier(), if (design() == "timecourse") time_var())))
+  #' Sheet and types as the model sees them: a time variable is read as numbers ("6h" -> 6).
+  model_sheet <- reactive({
+    sh <- av$sheet
+    if (identical(design(), "timecourse") && nzchar(time_var())) {
+      v <- parse_time_values(sh[[time_var()]]); sh[[time_var()]] <- ifelse(is.na(v), "", as.character(v))
+    }
+    sh
+  })
+  model_types <- reactive({
+    ty <- av$types
+    if (identical(design(), "timecourse") && nzchar(time_var())) ty[[time_var()]] <- "numeric"
+    ty
+  })
+  model_spec <- reactive({
+    if (identical(design(), "groups")) return(NULL)
+    sp <- design_spec(main_var(), input$a_covars, analysis_options(), input$a_engine %||% "deseq2")
+    sp$nested <- tryCatch({   # incomplete designs are reported by the checks, not here
+      v <- unique(c(sp$covariates, sp$block, sp$modifier, sp$time, sp$main))
+      dm_nested(design_coldata(model_sheet(), included(), v, model_types()), sp)
+    }, error = function(e) FALSE)
+    sp
+  })
+  cur_contrasts <- reactive({
+    if (identical(design(), "groups")) av$contrasts else av$model_contrasts[[design()]] %||% empty_model_contrasts()
+  })
+  set_contrasts <- function(x) {
+    if (identical(design(), "groups")) av$contrasts <- x else {
+      m <- av$model_contrasts; m[[design()]] <- x; av$model_contrasts <- m
+    }
+  }
+
+  observe({
+    ch <- setdiff(factor_vars(), input$a_main %||% ""); sel <- wanted("modifier", "a_modifier")
+    updateSelectInput(session, "a_modifier", choices = ch, selected = if (!is.null(sel) && sel %in% ch) sel else ch[1])
+  })
+  observe({
+    ch <- time_choices(); sel <- wanted("time", "a_time")
+    guess <- c(grep("time|hour|day|week|min|age|stage", ch, ignore.case = TRUE, value = TRUE), ch)[1]
+    updateSelectInput(session, "a_time", choices = if (length(ch)) ch else c("(no variable with numbers yet)" = ""),
+                      selected = if (!is.null(sel) && sel %in% ch) sel else guess)
+  })
+  observe({
+    ch <- setdiff(factor_vars(), time_var()); sel <- wanted("group", "a_tc_group")
+    updateSelectInput(session, "a_tc_group", choices = c("(none: one group)" = "", ch),
+                      selected = if (!is.null(sel) && sel %in% c("", ch)) sel else "")
+  })
+  observe({   # comparison types that fit the design
+    ch <- if (design() == "interaction") DM_KINDS[c("interaction", "within")] else
+      if (nzchar(tc_group())) DM_KINDS[c("profile", "time", "any")] else DM_KINDS["time"]
+    ch <- stats::setNames(names(ch), unname(ch)); sel <- isolate(input$a_kind)
+    updateSelectInput(session, "a_kind", choices = ch, selected = if (!is.null(sel) && sel %in% ch) sel else ch[[1]])
+  })
+  level_values <- function(v) {
+    req(av$sheet)
+    if (!nzchar(v) || !v %in% colnames(av$sheet)) return(character(0))
+    x <- trimws(av$sheet[[v]][av$sheet$sample %in% included()])
+    natural_sort(unique(x[!is.na(x) & nzchar(x)]))
+  }
+  observe({
+    lv <- level_values(modifier()); a <- isolate(input$a_level2); b <- isolate(input$a_level_ref)
+    base <- if (!is.null(b) && b %in% lv) b else default_reference(lv)
+    updateSelectInput(session, "a_level_ref", choices = lv, selected = base)
+    updateSelectInput(session, "a_level2", choices = lv,
+                      selected = if (!is.null(a) && a %in% lv && a != base) a else c(setdiff(lv, base), base)[1])
+  })
+  observe({
+    lv <- level_values(tc_group()); a <- isolate(input$a_tc_level)
+    updateSelectInput(session, "a_tc_level", choices = lv, selected = if (!is.null(a) && a %in% lv) a else lv[1])
+  })
+  time_points <- reactive({
+    req(av$sheet); if (!nzchar(time_var())) return(numeric(0))
+    sort(unique(stats::na.omit(parse_time_values(av$sheet[[time_var()]][av$sheet$sample %in% included()]))))
+  })
+  observeEvent(time_points(), {
+    if (!is.null(pending_design())) return()
+    n <- length(time_points()); if (n > 1) updateNumericInput(session, "a_spline_df", value = min(3, n - 1), max = n - 1)
+  })
+  output$a_df_note <- renderUI({
+    tp <- time_points(); n <- length(tp)
+    if (n < 2) return(helpText(style = "font-size:.82em", "Add a variable with the time points (0, 6, 24 or 0h, 6h, 24h) in section 2."))
+    helpText(style = "font-size:.82em", sprintf(
+      "%d time points (%s). 1 is a straight line, %d lets every time point move freely; 3 suits most time courses.",
+      n, paste(tp, collapse = ", "), n - 1))
+  })
+  output$a_design_help <- renderUI({
+    txt <- switch(design(),
+      interaction = paste("Example: does the drug change expression more in the knockout than in the wild type? The main variable is",
+        "the treatment and the second factor is the genotype. The result is the difference between the two effects.",
+        "You need replicates of every combination."),
+      timecourse = paste("Expression is modelled as a smooth curve over time, so one test covers all time points instead of",
+        "comparing them pair by pair. With groups, you can also ask whether the curves differ (for example treated vs control)."),
+      NULL)
+    if (is.null(txt)) NULL else div(class = "note-ok", style = "font-size:.9em", txt)
+  })
+
+  # A loaded comparisons file's selections hold until the browser shows them.
+  observe({
+    p <- pending_design(); req(p)
+    ok <- identical(design(), p$type) &&
+      (if (p$type == "interaction") identical(input$a_main, p$main) && identical(input$a_modifier, p$modifier)
+       else identical(input$a_time, p$time) && identical(input$a_tc_group %||% "", p$group) && isTRUE(input$a_spline_df == p$df))
+    if (ok) pending_design(NULL)
+  })
 
   observe({
     f <- factor_vars()
-    sel <- isolate(input$a_main)
+    sel <- wanted("main", "a_main")
     updateSelectInput(session, "a_main", choices = f,
                       selected = if (!is.null(sel) && sel %in% f) sel else f[1])
   })
 
   pending_covars <- reactiveVal(NULL)   # covariates named by a loaded contrasts file
   observe({
-    others <- setdiff(variables(), input$a_main %||% "")
+    others <- setdiff(variables(), c(main_var(), if (design() == "interaction") modifier(), if (design() == "timecourse") time_var()))
     pc <- pending_covars()
     sel <- intersect(if (!is.null(pc)) pc else isolate(input$a_covars) %||% character(0), others)
     updateCheckboxGroupInput(session, "a_covars", choices = others, selected = sel)
@@ -371,6 +533,29 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
                        type = "error", duration = 15)
       return()
     }
+    if (!is.null(r$design)) {
+      d <- r$design; inter <- d$type == "interaction"
+      bad <- setdiff(c(d$with, if (nzchar(d$group)) d$group), variables())
+      if (length(bad)) {
+        showNotification(sprintf("The design uses %s, which the sample sheet does not have.", paste(bad, collapse = ", ")),
+                         type = "error", duration = 15)
+        return()
+      }
+      pending_design(if (inter) list(type = d$type, main = d$group, modifier = d$with) else
+        list(type = d$type, time = d$with, group = d$group, df = d$df))
+      m <- av$model_contrasts; m[[d$type]] <- r$contrasts; av$model_contrasts <- m
+      updateRadioButtons(session, "a_design", selected = d$type)
+      if (inter) updateSelectInput(session, "a_main", selected = d$group) else {
+        updateSelectInput(session, "a_time", selected = d$with)
+        updateSelectInput(session, "a_tc_group", selected = d$group)
+        updateNumericInput(session, "a_spline_df", value = d$df)
+      }
+      pending_covars(setdiff(r$blocking, c(d$group, d$with)))
+      showNotification(sprintf("%s design loaded with %d comparison(s).", if (inter) "Interaction" else "Time-course",
+                               nrow(r$contrasts)), type = "message")
+      return()
+    }
+    updateRadioButtons(session, "a_design", selected = "groups")
     if (length(vars) > 1) showNotification(sprintf(
       "The file compares several variables (%s); the app tests one main variable at a time, so only '%s' comparisons were loaded.",
       paste(vars, collapse = ", "), vars[1]), type = "warning", duration = 15)
@@ -386,25 +571,19 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     filename = function() "samplesheet.csv",
     content = function(file) {
       req(av$sheet)
-      sh <- av$sheet[av$sheet$sample %in% included(), , drop = FALSE]
+      sh <- model_sheet()[av$sheet$sample %in% included(), , drop = FALSE]
       utils::write.csv(sh, file, row.names = FALSE)
     })
 
   output$a_dl_contrasts <- downloadHandler(
     filename = function() "contrasts.csv",
     content = function(file) {
-      utils::write.csv(de_contrasts_table(av$contrasts, setdiff(input$a_covars %||% character(0), input$a_main)),
-                       file, row.names = FALSE)
+      utils::write.csv(de_contrasts_table(cur_contrasts(), covars(), model_spec()), file, row.names = FALSE)
     })
 
   # ---- 3. model and comparisons -----------------------------------------------
 
-  main_levels <- reactive({
-    m <- input$a_main
-    req(av$sheet, m, m %in% colnames(av$sheet))
-    x <- trimws(av$sheet[[m]][av$sheet$sample %in% included()])
-    sort(unique(x[!is.na(x) & nzchar(x)]))
-  })
+  main_levels <- reactive({ m <- main_var(); req(nzchar(m)); level_values(m) })
 
   observe({
     lv <- main_levels()
@@ -414,16 +593,16 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
       return()
     }
     r0 <- isolate(input$a_ref); t0 <- isolate(input$a_target)
-    ref <- if (!is.null(r0) && r0 %in% lv) r0 else lv[1]
+    ref <- if (!is.null(r0) && r0 %in% lv) r0 else default_reference(lv)
     tg  <- if (!is.null(t0) && t0 %in% lv && t0 != ref) t0 else c(setdiff(lv, ref), ref)[1]
     updateSelectInput(session, "a_ref", choices = lv, selected = ref)
     updateSelectInput(session, "a_target", choices = lv, selected = tg)
   })
 
   output$a_formula <- renderUI({
-    req(input$a_main)
-    f <- paste(deparse(design_formula(input$a_main, setdiff(input$a_covars %||% character(0), input$a_main))),
-               collapse = "")
+    req(nzchar(main_var()))
+    f <- if (is.null(model_spec())) paste(deparse(design_formula(main_var(), covars())), collapse = "") else
+      design_label(model_spec())
     div(style = "margin-top:6px", "Model: ", tags$code(f))
   })
 
@@ -437,48 +616,93 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     av$contrasts <- rbind(av$contrasts, new[keep, , drop = FALSE])
   }
 
+  #' Add rows to the current interaction / time-course list, skipping ones already there.
+  add_model_contrasts <- function(new) {
+    cur <- cur_contrasts()
+    new <- new[!new$id %in% cur$id & !duplicated(new$id), , drop = FALSE]
+    if (!nrow(new)) { showNotification("Those comparisons are already in the list.", type = "warning"); return() }
+    set_contrasts(rbind(cur, new))
+  }
+
   observeEvent(input$a_add_cmp, {
+    nm <- trimws(input$a_cmp_name %||% "")
+    if (nzchar(nm) && make.names(nm) %in% cur_contrasts()$id) {
+      showNotification("That name is taken.", type = "warning"); return()
+    }
+    if (design() != "groups") {
+      k <- input$a_kind; req(k)
+      new <- tryCatch({
+        if (k != "time") { req(input$a_ref, input$a_target)
+          if (identical(input$a_ref, input$a_target)) stop("Choose two different levels.") }
+        if (k == "interaction" && identical(input$a_level2, input$a_level_ref))
+          stop(sprintf("Choose two different levels of %s.", modifier()))
+        model_contrast(k, model_spec(), target = if (k == "time") "" else input$a_target,
+                       reference = if (k == "time") "" else input$a_ref,
+                       level = if (k %in% c("interaction", "within")) input$a_level2 else
+                         if (k == "time" && nzchar(tc_group())) input$a_tc_level else "",
+                       level_ref = if (k == "interaction") input$a_level_ref else "", id = nm)
+      }, error = function(e) e)
+      if (inherits(new, "shiny.silent.error")) return()
+      if (inherits(new, "error")) { showNotification(conditionMessage(new), type = "warning"); return() }
+      add_model_contrasts(new)
+      if (nzchar(nm)) updateTextInput(session, "a_cmp_name", value = "")
+      return()
+    }
     req(input$a_main, input$a_ref, input$a_target)
     if (identical(input$a_ref, input$a_target)) {
       showNotification("Choose two different levels.", type = "warning"); return()
     }
-    nm <- trimws(input$a_cmp_name %||% "")
     if (nzchar(nm)) {
-      id <- make.names(nm)
-      if (id %in% av$contrasts$id) { showNotification("That name is taken.", type = "warning"); return() }
-      av$contrasts <- rbind(av$contrasts, data.frame(id = id, variable = input$a_main,
+      av$contrasts <- rbind(av$contrasts, data.frame(id = make.names(nm), variable = input$a_main,
         reference = input$a_ref, target = input$a_target, stringsAsFactors = FALSE))
       updateTextInput(session, "a_cmp_name", value = "")
     } else add_contrasts(input$a_target, input$a_ref)
   })
 
   observeEvent(input$a_all_vs_ref, {
-    req(input$a_main, input$a_ref)
-    add_contrasts(setdiff(main_levels(), input$a_ref), input$a_ref)
+    req(nzchar(main_var()))
+    if (design() == "groups") { req(input$a_ref); add_contrasts(setdiff(main_levels(), input$a_ref), input$a_ref); return() }
+    sp <- model_spec(); new <- list()
+    if (design() == "interaction") {
+      req(input$a_ref, input$a_level_ref)
+      l2 <- level_values(modifier())
+      for (t in setdiff(main_levels(), input$a_ref)) {
+        for (l in setdiff(l2, input$a_level_ref)) new[[length(new) + 1]] <- model_contrast("interaction", sp, t, input$a_ref, l, input$a_level_ref)
+        for (l in c(input$a_level_ref, setdiff(l2, input$a_level_ref))) new[[length(new) + 1]] <- model_contrast("within", sp, t, input$a_ref, l)
+      }
+    } else if (nzchar(tc_group())) {
+      req(input$a_ref)
+      for (t in setdiff(main_levels(), input$a_ref)) for (k in c("profile", "any")) new[[length(new) + 1]] <- model_contrast(k, sp, t, input$a_ref)
+      for (l in c(input$a_ref, setdiff(main_levels(), input$a_ref))) new[[length(new) + 1]] <- model_contrast("time", sp, level = l)
+    } else new[[1]] <- model_contrast("time", sp)
+    if (length(new)) add_model_contrasts(do.call(rbind, new))
   })
 
-  observeEvent(input$a_clear_cmp, av$contrasts <- empty_contrasts())
+  observeEvent(input$a_clear_cmp, set_contrasts(if (design() == "groups") empty_contrasts() else empty_model_contrasts()))
 
   observeEvent(input$a_remove_cmp, {
     rows <- input$a_cmp_table_rows_selected
     if (!length(rows)) { showNotification("Select comparisons in the table first.", type = "warning"); return() }
-    av$contrasts <- av$contrasts[-rows, , drop = FALSE]
+    set_contrasts(cur_contrasts()[-rows, , drop = FALSE])
   })
 
   output$a_cmp_table <- DT::renderDT({
-    df <- av$contrasts
-    colnames(df) <- c("Name", "Variable", "Reference", "Target")
+    df <- cur_contrasts()
+    if (design() == "groups") colnames(df) <- c("Name", "Variable", "Reference", "Target") else {
+      sp <- model_spec()
+      df <- data.frame(Name = df$id, Question = vapply(seq_len(nrow(df)), function(i) contrast_question(df[i, ], sp), ""),
+                       stringsAsFactors = FALSE)
+    }
     DT::datatable(df, rownames = FALSE, selection = "multiple",
-                  options = list(dom = "t", pageLength = 100, ordering = FALSE,
+                  options = list(dom = "t", pageLength = 100, ordering = FALSE, scrollX = TRUE,
                                  language = list(emptyTable = "No comparisons yet.")))
   })
 
   checks <- reactive({
     req(av$sheet)
-    ck <- validate_design(av$sheet, included(), input$a_main,
-                          input$a_covars %||% character(0), av$types, av$contrasts)
-    ck$errors <- c(ck$errors, engine_design_errors(input$a_engine %||% "deseq2",
-                                                   input$a_covars %||% character(0), av$types,
+    ck <- if (is.null(model_spec())) validate_design(av$sheet, included(), input$a_main, covars(), av$types, av$contrasts) else
+      validate_model_design(model_sheet(), included(), model_spec(), model_types(), cur_contrasts())
+    ck$errors <- c(ck$errors, engine_design_errors(input$a_engine %||% "deseq2", covars(), model_types(),
                                                    analysis_options()))
     if (identical(level(), "dtu")) {
       e <- input$a_engine %||% "edger_dtu"
@@ -548,6 +772,10 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     o$deseq2_test <- input$a_deseq2_test %||% o$deseq2_test
     o$shrink <- input$a_shrink %||% o$shrink
     o$length_offset <- isTRUE(input$a_length_offset)
+    o$design_type <- design()
+    o$modifier <- if (design() == "interaction") modifier() else ""
+    o$time_var <- if (design() == "timecourse") time_var() else ""
+    o$spline_df <- suppressWarnings(as.integer(input$a_spline_df %||% o$spline_df))
     o
   })
 
@@ -629,17 +857,18 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
       e <- input$a_engine %||% "edger_dtu"
       parts[[length(parts) + 1]] <- div(class = "note-ok", sprintf(
         "Design OK: %d samples, %d comparison(s). %s filters the transcripts when it runs (%s).",
-        length(included()), nrow(av$contrasts), engine_label(e),
+        length(included()), nrow(cur_contrasts()), engine_label(e),
         if (identical(dtu_resolve_filter(e, input$a_dtu_filter %||% "auto"), "drimseq")) "DRIMSeq dmFilter" else "edgeR filterByExpr"))
     } else if (!length(ck$errors)) {
       o <- analysis_options()
-      cd <- design_coldata(av$sheet, included(), input$a_main, av$types)
+      sp <- model_spec()
+      cd <- design_coldata(model_sheet(), included(), unique(c(main_var(), sp$modifier, sp$time)), model_types())
       flt <- tryCatch(filter_counts(round(av$counts[, cd$sample, drop = FALSE]), o$min_abundance,
                                     o$filter_mode, o$min_samples, o$min_proportion,
-                                    group = cd[[input$a_main]], use_cpm = o$use_cpm),
+                                    group = if (is.null(sp)) cd[[input$a_main]] else design_cells(cd, sp), use_cpm = o$use_cpm),
                       error = function(e) NULL)
       parts[[length(parts) + 1]] <- div(class = "note-ok", sprintf(
-        "Design OK: %d samples, %d comparison(s).%s", length(included()), nrow(av$contrasts),
+        "Design OK: %d samples, %d comparison(s).%s", length(included()), nrow(cur_contrasts()),
         if (is.null(flt)) "" else sprintf(" Filtering keeps %s of %s genes (%s).",
           format(sum(flt$keep), big.mark = ","), format(length(flt$keep), big.mark = ","), flt$description)))
     }
@@ -648,7 +877,11 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
 
   # ---- 4. run -------------------------------------------------------------------
 
-  observeEvent(input$a_run, {
+  output$a_ready <- renderText(if (is.null(av$sheet) || length(checks()$errors)) "no" else "yes")
+  outputOptions(output, "a_ready", suspendWhenHidden = FALSE)
+
+  observeEvent(list(input$a_run, input$a_run2), {
+    if (!isTRUE((input$a_run %||% 0) + (input$a_run2 %||% 0) > 0)) return()
     if (is.null(av$counts)) { showNotification("Load a count matrix first.", type = "warning"); return() }
     ck <- checks()
     if (length(ck$errors)) {
@@ -656,8 +889,8 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     }
     engine <- input$a_engine %||% "deseq2"
     res <- withProgress(message = paste("Running", engine_label(engine)), value = 0, {
-      tryCatch(run_de_analysis(av$counts, av$sheet, included(), input$a_main,
-                               input$a_covars %||% character(0), av$types, av$contrasts,
+      tryCatch(run_de_analysis(av$counts, model_sheet(), included(), main_var(),
+                               covars(), model_types(), cur_contrasts(),
                                engine, analysis_options(),
                                progress = function(f, d) setProgress(value = f, detail = d),
                                lengths = if (isTRUE(input$a_length_offset) || identical(level(), "dtu")) lengths_for_explorer() else NULL,
@@ -695,9 +928,18 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     }
     samples <- res$coldata$sample
 
-    meta <- av$sheet[av$sheet$sample %in% samples, , drop = FALSE]
+    meta <- res$sheet
     meta[] <- lapply(meta, as.character)
-    if (res$main != "condition") meta$condition <- meta[[res$main]]
+    cr <- res$contrasts[res$contrasts$id == id, ]
+    groups <- c(cr$reference, cr$target)
+    if (is.null(res$spec)) {
+      if (res$main != "condition") meta$condition <- meta[[res$main]]
+    } else {
+      # groups for the figures: every combination of the two factors, or of group and time
+      cells <- as.character(design_cells(res$coldata, res$spec))[match(meta$sample, res$coldata$sample)]
+      meta[[if (res$main == "condition") "design_group" else "condition"]] <- cells
+      groups <- if (res$spec$type == "interaction") paste(groups, cr$level, sep = " / ") else NULL
+    }
     rownames(meta) <- NULL
 
     rv$de <- fill$data; rv$de_raw <- df
@@ -715,9 +957,28 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     rv$messages <- list(type = "ok", text = sprintf(
       "Loaded comparison %s from the Analysis tab: %s %s tested; %s matrix loaded for PCA and heatmaps.",
       id, format(nrow(df), big.mark = ","), if (tx) "transcripts" else "genes", res$transform_label))
-    reset_enrichment()
+    reset_enrichment(res$run_at)
+    rv$spec <- res$spec; rv$run_results <- res$results; rv$cmp_groups <- groups
+    rv$norm_label <- paste(res$transform_label, "values from the analysis")
+    rv$cmp_label <- if (is.null(res$spec)) sprintf("%s vs %s%s", cr$target, cr$reference, if (isTRUE(res$level == "dtu")) ", transcript usage" else "") else
+      contrast_question(cr, res$spec)
+    rv$lfc_label <- if (isTRUE(res$level == "dtu")) "log2 change in transcript usage" else if (is.null(res$spec) || cr$kind == "within") NULL else
+      if (cr$kind == "interaction") "Difference in log2 fold change" else "Largest fitted log2 change"
     av$explored <- id
   }
+
+  # Sidebar switch between the comparisons of the last run, available on every tab.
+  output$cmp_switch_ui <- renderUI({
+    res <- av$result
+    if (is.null(res) || !startsWith(rv$source_label %||% "", "Analysis tab") || length(res$results) < 2) return(NULL)
+    selectInput("cmp_switch", "Comparison shown", choices = names(res$results), selected = av$explored)
+  })
+  observeEvent(input$cmp_switch, {
+    if (!is.null(av$result) && !identical(input$cmp_switch, av$explored) && input$cmp_switch %in% names(av$result$results)) {
+      explore_comparison(input$cmp_switch)
+      updateSelectInput(session, "a_explore_cmp", selected = input$cmp_switch)
+    }
+  }, ignoreInit = TRUE)
 
   observeEvent(input$a_explore, {
     req(input$a_explore_cmp)
@@ -749,6 +1010,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
       out <- data.frame(Comparison = id, Target = cr$target, Reference = cr$reference,
                         Tested = n[["tested"]], Up = n[["up"]], Down = n[["down"]],
                         stringsAsFactors = FALSE)
+      if (!is.null(res$spec)) out <- cbind(Comparison = id, Question = contrast_question(cr, res$spec), out[, -(1:3)])
       if (identical(res$level, "dtu")) out$`Genes with DTU` <- dtu_gene_count(res$results[[id]], p)
       out
     }))
@@ -756,7 +1018,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
                   caption = if (identical(res$level, "dtu"))
                     sprintf("Transcripts whose share of their gene rises (Up) or falls (Down) at adjusted p \u2264 %g and |log2 FC| \u2265 %g; genes at gene-level FDR \u2264 %g.", p, l, p)
                   else sprintf("Counts at adjusted p \u2264 %g and |log2 FC| \u2265 %g (sidebar thresholds).", p, l),
-                  options = list(dom = "t", pageLength = 100, ordering = FALSE))
+                  options = list(dom = "t", pageLength = 100, ordering = FALSE, scrollX = TRUE))
   })
 
   output$a_dl_result <- downloadHandler(
@@ -864,21 +1126,8 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     if (inherits(o, "pheatmap")) { grid::grid.newpage(); grid::grid.draw(o$gtable) } else print(o)
   })
 
-  for (fmt in c("png", "pdf", "tiff")) local({
-    f <- fmt
-    output[[paste0("a_qc_dl_", f)]] <- downloadHandler(
-      filename = function() stamp_name(paste0("qc_", input$a_qc_which %||% "plot"), f),
-      content = function(file) {
-        o <- tryCatch(qc_obj(), error = function(e) e)
-        if (inherits(o, "error")) {
-          export_plot_safe(NULL, file, f, input$a_qc_w, input$a_qc_h, input$a_qc_dpi)
-          showNotification(paste("Could not build the figure:", conditionMessage(o)), type = "error", duration = 12)
-          return(invisible())
-        }
-        err <- export_plot_safe(o, file, f, input$a_qc_w, input$a_qc_h, input$a_qc_dpi)
-        if (!is.null(err)) showNotification(paste("Export failed:", err), type = "error", duration = 12)
-      })
-  })
+  register_figure(output, "a_qc_dl", qc_obj, function() paste0("qc_", input$a_qc_which %||% "plot"), session,
+                  function() input$a_qc_w, function() input$a_qc_h, function() input$a_qc_dpi)
 
   output$a_qc_table <- DT::renderDT({
     res <- av$result; req(res)
@@ -892,6 +1141,16 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     res <- av$result
     if (is.null(res) || !identical(res$level, "dtu")) return(NULL)
     tagList(
+      h5("Isoform switches"),
+      helpText("Genes where one transcript takes over from another: the gene has DTU at the sidebar's adjusted p, one transcript gains and another loses at least this much of the gene's expression, and at least one of the two is significant. Click a row to see the gene below."),
+      fluidRow(
+        column(3, numericInput("a_switch_min", "Smallest change in share", 0.1, min = 0.02, max = 0.9, step = 0.05)),
+        column(3, checkboxInput("a_switch_main", "Only genes whose main transcript changes", FALSE)),
+        column(6, uiOutput("a_switch_note"))),
+      DT::DTOutput("a_switch_table"),
+      fluidRow(column(4, downloadButton("a_switch_csv", "Isoform switches (CSV)", class = "btn-block"))),
+      tags$details(tags$summary(tags$strong("Plot of all transcripts")),
+        plotOutput("a_switch_plot", height = "480px"), figure_buttons("a_switch_dl")),
       h5("Transcript usage of one gene"),
       fluidRow(
         column(5, selectizeInput("a_usage_gene", "Gene (most significant first)", choices = NULL)),
@@ -902,34 +1161,105 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
         column(2, numericInput("a_usage_w", "Width (in)", 8, min = 2, max = 30, step = 0.5)),
         column(2, numericInput("a_usage_h", "Height (in)", 5, min = 2, max = 30, step = 0.5)),
         column(2, numericInput("a_usage_dpi", "DPI", 300, min = 72, max = 1200, step = 1)),
-        column(2, br(), downloadButton("a_usage_dl_png", "PNG", class = "btn-block")),
-        column(2, br(), downloadButton("a_usage_dl_pdf", "PDF", class = "btn-block")),
-        column(2, br(), downloadButton("a_usage_dl_tiff", "TIFF", class = "btn-block"))))
+        column(6, br(), figure_buttons("a_usage_dl"))))
   })
   observe({
     res <- av$result; id <- input$a_explore_cmp
-    req(res, identical(res$level, "dtu"), id %in% names(res$results))
+    req(res, usage_ready(), identical(res$level, "dtu"), id %in% names(res$results))
     ch <- dtu_gene_choices(res, id)
     updateSelectizeInput(session, "a_usage_gene", choices = ch, selected = if (length(ch)) ch[[1]] else NULL,
                          server = TRUE)
   })
+  # These blocks appear only after a run. They are drawn even while hidden, and their gene
+  # menus are filled once the browser has them; otherwise the first update would be lost.
+  outputOptions(output, "a_usage_ui", suspendWhenHidden = FALSE)
+  usage_ready <- reactiveVal(FALSE); profile_ready <- reactiveVal(FALSE)
+  observeEvent(input$a_usage_w, usage_ready(TRUE))
+  observeEvent(input$a_profile_w, profile_ready(TRUE))
+
+  switches <- reactive({
+    res <- av$result; id <- input$a_explore_cmp
+    req(res, identical(res$level, "dtu"), id %in% names(res$results))
+    s <- isoform_switches(res, id, input$padj_cutoff %||% 0.05, input$a_switch_min %||% 0.1)
+    if (isTRUE(input$a_switch_main)) s <- s[s$main_changes, , drop = FALSE]
+    s
+  })
+  output$a_switch_note <- renderUI({
+    s <- switches()
+    div(class = if (nrow(s)) "note-ok" else "note-warn", sprintf("%d gene(s) switch; in %d of them the main transcript changes. Biotypes come from the annotation; effects on the protein are not predicted.",
+                                                                 nrow(s), sum(s$main_changes)))
+  })
+  output$a_switch_table <- DT::renderDT({
+    s <- switches(); req(nrow(s) > 0)
+    DT::datatable(isoform_switch_display(s, av$result, input$a_explore_cmp), rownames = FALSE, selection = "single",
+                  options = list(pageLength = 8, scrollX = TRUE))
+  })
+  observeEvent(input$a_switch_table_rows_selected, {
+    g <- switches()$gene_id[input$a_switch_table_rows_selected]
+    ch <- dtu_gene_choices(av$result, input$a_explore_cmp)
+    if (length(g) && !is.na(g)) updateSelectizeInput(session, "a_usage_gene", choices = ch, selected = g, server = TRUE)
+  })
+  output$a_switch_csv <- downloadHandler(
+    filename = function() paste0(input$a_explore_cmp, ".isoform_switches.csv"),
+    content = function(file) utils::write.csv(switches(), file, row.names = FALSE))
+  switch_obj <- reactive({ req(av$result, identical(av$result$level, "dtu"), input$a_explore_cmp)
+    make_switch_plot(av$result, input$a_explore_cmp, input$padj_cutoff %||% 0.05, input$a_switch_min %||% 0.1) })
+  output$a_switch_plot <- renderPlot(print(switch_obj()))
+  register_figure(output, "a_switch_dl", switch_obj, "isoform_switches", session, function() 8, function() 6, function() 300)
+
   usage_obj <- reactive({
     res <- av$result; req(res, identical(res$level, "dtu"), input$a_usage_gene, input$a_explore_cmp)
     dtu_usage_plot(res, input$a_explore_cmp, input$a_usage_gene, padj_cutoff = input$padj_cutoff %||% 0.05)
   })
   output$a_usage_plot <- renderPlot(print(usage_obj()))
-  for (fmt in c("png", "pdf", "tiff")) local({
-    f <- fmt
-    output[[paste0("a_usage_dl_", f)]] <- downloadHandler(
-      filename = function() stamp_name(paste0("usage_", input$a_usage_gene %||% "gene"), f),
-      content = function(file) {
-        o <- tryCatch(usage_obj(), error = function(e) e)
-        if (inherits(o, "error")) { export_plot_safe(NULL, file, f, input$a_usage_w, input$a_usage_h, input$a_usage_dpi); return(invisible()) }
-        err <- export_plot_safe(o, file, f, input$a_usage_w, input$a_usage_h, input$a_usage_dpi)
-        if (!is.null(err)) showNotification(paste("Export failed:", err), type = "error", duration = 12)
-      })
+  register_figure(output, "a_usage_dl", usage_obj, function() paste0("usage_", input$a_usage_gene %||% "gene"), session,
+                  function() input$a_usage_w, function() input$a_usage_h, function() input$a_usage_dpi)
+
+  # ---- expression profiles for interaction and time-course runs --------------------------
+
+  output$a_profile_ui <- renderUI({
+    res <- av$result
+    if (is.null(res) || is.null(res$spec)) return(NULL)
+    tagList(
+      h5(if (res$spec$type == "interaction") "Expression in each combination" else "Expression over time"),
+      fluidRow(
+        column(6, selectizeInput("a_profile_genes", "Genes (most significant first)", choices = NULL, multiple = TRUE,
+                                 options = list(maxItems = 16), width = "100%")),
+        column(6, helpText(style = "margin-top:26px", if (res$spec$type == "interaction")
+          "Points are samples and lines join group means. Lines that are not parallel show an effect that differs between the groups." else
+          "Points are samples and lines join the means of the time points."))),
+      plotOutput("a_profile_plot", height = "480px"),
+      fluidRow(
+        column(2, numericInput("a_profile_w", "Width (in)", 9, min = 2, max = 30, step = 0.5)),
+        column(2, numericInput("a_profile_h", "Height (in)", 6, min = 2, max = 30, step = 0.5)),
+        column(2, numericInput("a_profile_dpi", "DPI", 300, min = 72, max = 1200, step = 1)),
+        column(6, br(), figure_buttons("a_profile_dl"))))
   })
+  outputOptions(output, "a_profile_ui", suspendWhenHidden = FALSE)
+  profile_labels <- reactive({
+    res <- av$result; req(res)
+    ann <- if (isTRUE(res$level == "transcript")) NULL else gene_annotation()
+    ids <- res$kept
+    lab <- if (is.null(ann)) ids else { s <- ann$gene_name[annotation_match(ids, ann$gene_id)]; ifelse(is.na(s) | !nzchar(s), ids, s) }
+    stats::setNames(lab, ids)
+  })
+  observe({
+    res <- av$result; id <- input$a_explore_cmp
+    req(res, profile_ready(), !is.null(res$spec), id %in% names(res$results))
+    g <- res$results[[id]]$gene_id
+    lab <- profile_labels()[g]
+    updateSelectizeInput(session, "a_profile_genes", server = TRUE, selected = utils::head(g, 4),
+                         choices = stats::setNames(g, ifelse(lab == g, g, paste0(lab, " (", g, ")"))))
+  })
+  profile_obj <- reactive({
+    res <- av$result; req(res, !is.null(res$spec), input$a_profile_genes)
+    design_profile_plot(res, input$a_profile_genes, profile_labels())
+  })
+  output$a_profile_plot <- renderPlot(print(profile_obj()))
+  register_figure(output, "a_profile_dl", profile_obj, "expression_profile", session,
+                  function() input$a_profile_w, function() input$a_profile_h, function() input$a_profile_dpi)
 
   # Returned for tests; the app ignores it.
-  invisible(list(av = av, checks = checks, pending_covars = pending_covars))
+  invisible(list(av = av, checks = checks, pending_covars = pending_covars, pending_design = pending_design,
+                 cur_contrasts = cur_contrasts, model_spec = model_spec))
 }

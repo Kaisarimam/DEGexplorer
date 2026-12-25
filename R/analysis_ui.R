@@ -158,8 +158,8 @@ analysis_sidebar_ui <- function() {
 analysis_tab_ui <- function() {
   tagList(
     div(class = "note-ok", style = "font-size:.9em",
-        "Run DESeq2, limma-voom, edgeR or EBSeq on genes or transcripts, or test transcript usage (DTU) with ",
-        "edgeR / limma diffSplice, DEXSeq, DRIMSeq or satuRn, and explore the result in every other tab. ",
+        "Run DESeq2, limma-voom, edgeR or EBSeq on genes or transcripts: compare groups, test whether an effect differs between groups, or follow a time course. ",
+        "Transcript usage (DTU) runs with edgeR / limma diffSplice, DEXSeq, DRIMSeq or satuRn. Every other tab shows the result. ",
         "Results from tools run elsewhere still load on the Data tab."),
 
     h4("1. Count matrix"),
@@ -176,8 +176,8 @@ analysis_tab_ui <- function() {
             div(class = "ctl-block",
               helpText("One folder per sample: Salmon (quant.sf), kallisto (abundance.tsv) or RSEM (*.isoforms.results).",
                        "Gives counts, per-sample effective lengths and, with resamples, the quantification uncertainty."),
-              textInput("a_quant_path", "Folder on this computer", placeholder = "e.g. ~/project/results/salmon"),
-              fileInput("a_quant_zip", "or a .zip of that folder", accept = ".zip"),
+              if (!is_hosted()) textInput("a_quant_path", "Folder on this computer", placeholder = "e.g. ~/project/results/salmon"),
+              fileInput("a_quant_zip", if (is_hosted()) "A .zip of the folder that holds them" else "or a .zip of that folder", accept = ".zip"),
               actionButton("a_quant_read", "Read quantifications", class = "btn-block"))),
           fileInput("a_tx2gene", "Transcript-to-gene map (optional: tx2gene table or GTF)",
                     accept = c(".tsv", ".txt", ".csv", ".gz", ".gtf", ".gff", ".gff3")))),
@@ -188,8 +188,8 @@ analysis_tab_ui <- function() {
         fileInput("a_lengths", "Lengths for TPM / FPKM and offsets (optional, e.g. rsem.merged.gene_lengths.tsv)",
                   accept = c(".tsv", ".txt", ".csv", ".gz")),
         helpText("A GTF, uploaded or downloaded, also supplies gene lengths and the transcript-to-gene map; a lengths file takes priority. For transcripts use effective lengths (read automatically from quantification folders)."),
-        actionButton("a_use_example", "Use the bundled example (counts and its design)",
-                     class = "btn-block"))),
+        selectInput("a_example", "Or try an example", choices = DESIGN_EXAMPLES, width = "100%"),
+        actionButton("a_use_example", "Load the example", class = "btn-block"))),
     uiOutput("a_counts_note"),
 
     hr(),
@@ -204,19 +204,41 @@ analysis_tab_ui <- function() {
 
     hr(),
     h4("3. Model and comparisons"),
+    conditionalPanel("input.a_level != 'dtu' && input.a_engine != 'ebseq'",
+      radioButtons("a_design", "Question", choices = DESIGN_TYPES, inline = TRUE)),
+    uiOutput("a_design_help"),
     fluidRow(
       column(4,
-        selectInput("a_main", "Main variable (compared)", choices = NULL),
+        conditionalPanel("input.a_design != 'timecourse'",
+          selectInput("a_main", "Main variable (compared)", choices = NULL)),
+        conditionalPanel("input.a_design == 'interaction'",
+          selectInput("a_modifier", "Second factor (may change the effect)", choices = NULL)),
+        conditionalPanel("input.a_design == 'timecourse'",
+          selectInput("a_time", "Time variable", choices = NULL),
+          selectInput("a_tc_group", "Groups to compare (optional)", choices = c("(none: one group)" = "")),
+          numericInput("a_spline_df", "Curve flexibility (spline degrees of freedom)", 3, min = 1, max = 10, step = 1),
+          uiOutput("a_df_note")),
         checkboxGroupInput("a_covars", "Covariates / blocking factors", choices = NULL),
         uiOutput("a_formula")),
       column(8,
-        fluidRow(
-          column(4, selectInput("a_ref", "Reference (denominator)", choices = NULL)),
-          column(4, selectInput("a_target", "Target (numerator)", choices = NULL)),
-          column(4, textInput("a_cmp_name", "Name (optional)", placeholder = "automatic"))),
+        conditionalPanel("input.a_design != 'groups'",
+          selectInput("a_kind", "Comparison", choices = NULL, width = "100%")),
+        conditionalPanel("input.a_design == 'groups' || (input.a_kind && input.a_kind != 'time')",
+          fluidRow(
+            column(6, selectInput("a_ref", "Reference (denominator)", choices = NULL, width = "100%")),
+            column(6, selectInput("a_target", "Target (numerator)", choices = NULL, width = "100%")))),
+        conditionalPanel("input.a_design == 'interaction'",
+          fluidRow(
+            column(6, conditionalPanel("input.a_kind == 'interaction'",
+              selectInput("a_level_ref", "Compared with the effect in", choices = NULL, width = "100%"))),
+            column(6, selectInput("a_level2", "Effect in", choices = NULL, width = "100%")))),
+        conditionalPanel("input.a_design == 'timecourse' && input.a_kind == 'time' && input.a_tc_group != ''",
+          selectInput("a_tc_level", "In group", choices = NULL, width = "100%")),
+        textInput("a_cmp_name", "Name (optional)", placeholder = "automatic", width = "100%"),
         fluidRow(
           column(4, actionButton("a_add_cmp", "Add comparison", class = "btn-primary btn-block")),
-          column(4, actionButton("a_all_vs_ref", "Every level vs reference", class = "btn-block")),
+          column(4, actionButton("a_all_vs_ref", "Add all", class = "btn-block",
+                                 title = "Every level against the reference; for the other designs, every comparison that fits the reference levels chosen here")),
           column(4, actionButton("a_clear_cmp", "Clear all", class = "btn-block"))),
         DT::DTOutput("a_cmp_table"),
         actionButton("a_remove_cmp", "Remove selected comparisons"),
@@ -225,18 +247,23 @@ analysis_tab_ui <- function() {
           column(6, br(), tags$label("Save this design"), br(),
                  downloadButton("a_dl_sheet", "Sample sheet", class = "btn-sm"),
                  downloadButton("a_dl_contrasts", "Comparisons", class = "btn-sm"))),
-        helpText("Saved as two CSV files: the sample sheet, and the comparisons (id, variable, reference, target, blocking). Both load back here."))),
+        helpText("Saved as two CSV files: the sample sheet, and the comparisons with their design. Both load back here."))),
     uiOutput("a_checks"),
+    conditionalPanel("output.a_ready == 'yes'",
+      fluidRow(column(4, actionButton("a_run2", "Run analysis", class = "btn-primary btn-block")),
+               column(8, helpText(style = "margin-top:8px", "The method and its options are in the sidebar.")))),
 
     hr(),
     h4("4. Results"),
     uiOutput("a_result_note"),
+    conditionalPanel("output.a_has_result == 'yes'",
     DT::DTOutput("a_result_table"),
     fluidRow(
-      column(4, selectInput("a_explore_cmp", "Comparison", choices = NULL)),
-      column(3, br(), actionButton("a_explore", "Explore this comparison", class = "btn-primary btn-block")),
-      column(3, br(), downloadButton("a_dl_result", "All genes (TSV)", class = "btn-block")),
-      column(2, br(), downloadButton("a_dl_sig", "Significant (TSV)", class = "btn-block"))),
+      column(12, selectInput("a_explore_cmp", "Comparison", choices = NULL, width = "100%"))),
+    fluidRow(
+      column(4, actionButton("a_explore", "Explore this comparison", class = "btn-primary btn-block")),
+      column(4, downloadButton("a_dl_result", "All genes (TSV)", class = "btn-block")),
+      column(4, downloadButton("a_dl_sig", "Significant (TSV)", class = "btn-block"))),
     fluidRow(
       column(4, downloadButton("a_dl_bundle", "Everything (zip)", class = "btn-primary btn-block")),
       column(4, downloadButton("a_dl_script", "R script to reproduce", class = "btn-block")),
@@ -244,10 +271,12 @@ analysis_tab_ui <- function() {
     helpText("The zip holds every comparison's results, normalised and transformed matrices, QC figures, the sample sheet and comparisons, the run record and an R script that repeats the run from those files."),
     tags$details(tags$summary(tags$strong("Run record")), uiOutput("a_record")),
     uiOutput("a_usage_ui"),
+    uiOutput("a_profile_ui")),
 
     hr(),
     h4("5. Quality control"),
     uiOutput("a_qc_note"),
+    conditionalPanel("output.a_has_result == 'yes'",
     fluidRow(
       column(3, selectInput("a_qc_which", "Plot", choices = QC_PLOTS)),
       column(3, conditionalPanel("input.a_qc_which == 'pca' || input.a_qc_which == 'distance'",
@@ -264,10 +293,8 @@ analysis_tab_ui <- function() {
       column(2, numericInput("a_qc_w", "Width (in)", 8, min = 2, max = 30, step = 0.5)),
       column(2, numericInput("a_qc_h", "Height (in)", 6, min = 2, max = 30, step = 0.5)),
       column(2, numericInput("a_qc_dpi", "DPI", 300, min = 72, max = 1200, step = 1)),
-      column(2, br(), downloadButton("a_qc_dl_png", "PNG", class = "btn-block")),
-      column(2, br(), downloadButton("a_qc_dl_pdf", "PDF", class = "btn-block")),
-      column(2, br(), downloadButton("a_qc_dl_tiff", "TIFF", class = "btn-block"))),
+      column(6, br(), figure_buttons("a_qc_dl"))),
     h5("Per-sample summary"),
-    DT::DTOutput("a_qc_table")
+    DT::DTOutput("a_qc_table"))
   )
 }

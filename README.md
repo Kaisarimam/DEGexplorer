@@ -10,16 +10,21 @@ It runs on your own computer, and your count data aren't uploaded anywhere. You 
 
 ## What it does
 
-You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. You can also skip that step and load results from elsewhere: nf-core/differentialabundance output, edgeR tables, or any table with a fold change and a p-value.
+You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. Besides comparing two groups, you can test whether an effect differs between groups (an interaction) and follow expression over a time course. You can also skip that step and load results from elsewhere: nf-core/differentialabundance output, edgeR tables, or any table with a fold change and a p-value.
 
 Either way, you can then:
 
-- draw volcano, MA, scatter, PCA and heatmap figures, and set the fonts, colours, labels and size yourself
+- draw volcano, MA, scatter, PCA and heatmap figures, and set the fonts, colours, labels and size yourself. The first four also have an interactive version you can zoom and hover over
 - plot any gene in the matrix, including the ones that didn't change
-- test GO, KEGG and MSigDB gene sets, and draw the results as dot plots, networks, Sankey plots and more
+- group genes with similar expression profiles, with k-means or WGCNA
+- test GO, KEGG and MSigDB gene sets with over-representation analysis or GSEA, and draw the results as dot plots, networks, Sankey plots and more
 - build a report on your genes of interest, with database links and recent papers
 
-If you have transcript-level counts from Salmon, kallisto or RSEM, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU).
+If you have transcript-level counts from Salmon, kallisto or RSEM, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
+
+<img src="man/figures/timecourse_profiles.png" width="54%" alt="Expression of three genes over a time course in control and treated samples"> <img src="man/figures/clusters_profiles.png" width="44%" alt="Genes grouped into clusters by their expression profile over time">
+
+*Left: three genes from a time course that respond late, early or by going down (simulated example). Right: the significant genes of that time course, sorted into clusters by the shape of their profile.*
 
 After an analysis you can download an R script that repeats it. The script calls DESeq2, limma, edgeR or the other packages directly, so you can check the numbers yourself, or pass the analysis on to someone who doesn't have the app.
 
@@ -40,9 +45,9 @@ Then start it straight from GitHub:
 shiny::runGitHub("DEGexplorer", "Kaisarimam")
 ```
 
-The app opens with an example already loaded (three donors, each with a `mock` and a `stim` sample), so you can click through the tabs before using your own data.
+The app opens with an example already loaded (three donors, each with a `mock` and a `stim` sample), so you can click through the tabs before using your own data. The Analysis tab also has two simulated examples, one for interactions and one for time courses.
 
-The example is for demonstration only. It comes from an unpublished experiment. The sample names are invented, and every count was redrawn with added noise, so it shows a realistic interferon response without containing any measured value.
+The main example is for demonstration only. It comes from an unpublished experiment. The sample names are invented, and every count was redrawn with added noise, so it shows a realistic interferon response without containing any measured value.
 
 ## Install it properly
 
@@ -64,7 +69,7 @@ To start the app, open R in the `DEGexplorer` folder and run:
 shiny::runApp()
 ```
 
-R 4.2 or newer is recommended. Version 1.0.0 was tested with R 4.6.1 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
+R 4.2 or newer is recommended. Version 1.1.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
 
 If a package for one of the analysis methods is missing, the **Analysis** tab shows the command that installs it.
 
@@ -74,11 +79,11 @@ If a package for one of the analysis methods is missing, the **Analysis** tab sh
 
 1. Open the **Analysis** tab and upload your count matrix (genes in rows, samples in columns). `salmon.merged.gene_counts.tsv`, `rsem.merged.gene_counts.tsv` and featureCounts output all work.
 2. Describe your samples in the table: condition, donor, batch, or whatever applies. You don't need a sample sheet file.
-3. Choose the variable to compare, add any covariates, and add your comparisons. The app checks the design and tells you if something can't be estimated.
+3. Choose your question (compare groups, interaction or time course), the variable to compare and any covariates, then add your comparisons. The app checks the design and tells you if something can't be estimated.
 4. Choose a method and press **Run analysis**. The results appear in the other tabs.
 5. Look at the quality control plots at the bottom of the page before you interpret anything.
 
-<img src="man/figures/app_analysis.png" width="70%" alt="Analysis tab with DESeq2 results, downloads and quality control plots">
+<img src="man/figures/app_analysis.png" width="70%" alt="Analysis tab with the results of a time course, downloads and expression profiles">
 
 ### If you already have results
 
@@ -92,6 +97,8 @@ If a package for one of the analysis methods is missing, the **Analysis** tab sh
 |---|---|---|
 | Which genes changed? | Gene expression (DGE) | DESeq2, limma-voom, edgeR, EBSeq |
 | Which transcripts changed? | Transcript expression (DTE) | DESeq2, limma-voom, edgeR, EBSeq |
+| Does the effect differ between two groups, such as wild type and knockout? | DGE or DTE, question *interaction* | DESeq2, limma-voom, edgeR |
+| Does expression change over time, and does the pattern differ between groups? | DGE or DTE, question *time course* | DESeq2, limma-voom, edgeR |
 | Did a gene switch between its transcripts? | Transcript usage (DTU) | edgeR diffSplice, limma diffSplice, DEXSeq, DRIMSeq, satuRn |
 
 If you have no preference, press **Use recommended settings**. It picks DESeq2 for genes and transcripts, and edgeR diffSplice for transcript usage. EBSeq compares two groups and can't take covariates, so don't choose it for a paired design.
@@ -100,7 +107,7 @@ The [user guide](docs/user-guide.md#running-a-differential-expression-analysis) 
 
 ## Which organisms?
 
-Differential expression and the plots work for any organism. GO and KEGG enrichment are ready for 13: human, mouse, rat, zebrafish, chicken, pig, cow, dog, rhesus macaque, fruit fly, *C. elegans*, yeast and *Arabidopsis*. For another organism, choose **Other** and give the name of its Bioconductor annotation package.
+Differential expression, clustering and the plots work for any organism. GSEA also takes your own gene sets as a GMT file. GO and KEGG enrichment are ready for 13: human, mouse, rat, zebrafish, chicken, pig, cow, dog, rhesus macaque, fruit fly, *C. elegans*, yeast and *Arabidopsis*. For another organism, choose **Other** and give the name of its Bioconductor annotation package.
 
 ## Enrichment figures
 
@@ -123,6 +130,8 @@ The [user guide](docs/user-guide.md#enrichment-gallery) shows all ten figure typ
 - If the app stops with an "invalid input" or "unable to translate" message, R isn't using UTF-8. Run `Sys.setlocale("LC_ALL", "en_US.UTF-8")` and start it again.
 
 ## Help and documentation
+
+To put the app on a server for your group, see [deploy/README.md](deploy/README.md).
 
 The [user guide](docs/user-guide.md) covers every tab, file format and setting. [NEWS.md](NEWS.md) lists what changed in each release.
 

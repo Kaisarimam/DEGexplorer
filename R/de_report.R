@@ -43,12 +43,19 @@ de_samplesheet <- function(res) {
   sh
 }
 
-#' Comparisons table: id, variable, reference, target, blocking.
-de_contrasts_table <- function(contrasts, covariates = character(0)) {
-  data.frame(id = contrasts$id, variable = contrasts$variable,
+#' Comparisons table: id, variable, reference, target, blocking; for an interaction or
+#' time-course design also kind, level, level_ref and the columns that describe the model.
+de_contrasts_table <- function(contrasts, covariates = character(0), spec = NULL) {
+  n <- nrow(contrasts)
+  out <- data.frame(id = contrasts$id, variable = contrasts$variable,
              reference = contrasts$reference, target = contrasts$target,
-             blocking = rep(paste(covariates, collapse = ";"), nrow(contrasts)),
+             blocking = rep(paste(covariates, collapse = ";"), n),
              stringsAsFactors = FALSE)
+  if (is.null(spec) || identical(spec$type, "groups") || is.null(contrasts$kind)) return(out)
+  cbind(out, contrasts[, c("kind", "level", "level_ref"), drop = FALSE],
+        design = rep(spec$type, n), group = rep(if (identical(spec$main, spec$time)) "" else spec$main, n),
+        with = rep(if (spec$type == "interaction") spec$modifier else spec$time, n),
+        df = rep(if (is.null(spec$df)) "" else as.character(spec$df), n), stringsAsFactors = FALSE)
 }
 
 #' Read a sample sheet (CSV/TSV) for the editor: returns the sheet and variable types.
@@ -88,9 +95,18 @@ read_design_contrasts <- function(path) {
   id[!nzchar(id)] <- contrast_id(df$variable, df$target, df$reference)[!nzchar(id)]
   blocking <- if ("blocking" %in% colnames(df)) df$blocking else rep("", nrow(df))
   blk <- unique(unlist(strsplit(blocking[nzchar(blocking)], "[;,]")))
-  list(contrasts = data.frame(id = make.names(id), variable = make.names(df$variable),
+  out <- list(contrasts = data.frame(id = make.names(id), variable = make.names(df$variable),
                               reference = df$reference, target = df$target, stringsAsFactors = FALSE),
-       blocking = make.names(trimws(blk[nzchar(trimws(blk))])))
+       blocking = make.names(trimws(blk[nzchar(trimws(blk))])), design = NULL)
+  mcols <- c("kind", "level", "level_ref", "design", "group", "with", "df")
+  if (all(mcols %in% colnames(df)) && nrow(df) && any(df$design %in% c("interaction", "timecourse"))) {
+    df[mcols] <- lapply(df[mcols], function(x) { x[is.na(x)] <- ""; x })
+    out$contrasts <- cbind(out$contrasts, df[, c("kind", "level", "level_ref")])
+    d <- df[1, ]
+    out$design <- list(type = d$design, group = if (nzchar(d$group)) make.names(d$group) else "",
+                       with = make.names(d$with), df = suppressWarnings(as.integer(d$df)))
+  }
+  out
 }
 
 # ---- run record --------------------------------------------------------------
@@ -133,6 +149,17 @@ de_engine_settings <- function(res) {
            "Stage-wise testing (stageR, dtu)" = if (isTRUE(d$stager)) sprintf("yes, alpha %g", d$stager_alpha) else "no")
     return(vapply(s, as.character, ""))
   }
+  if (!is.null(res$spec)) {
+    inter <- identical(res$spec$type, "interaction")
+    s[["Test"]] <- switch(e,
+      DESeq2 = if (inter) "Wald, on the interaction contrast" else "likelihood-ratio (reduced model drops the tested curve terms)",
+      limma = if (inter) "moderated t" else "moderated F on the tested curve terms",
+      edgeR = paste(s[["Test"]], if (inter) "on the interaction contrast" else "on the tested curve terms"))
+    if (!inter) s <- s[!grepl("threshold|shrinkage", names(s))]
+    s <- c("Design" = if (inter) "interaction" else "time course",
+           if (inter) c("Second factor" = res$spec$modifier) else
+             c("Time variable" = res$spec$time, "Curve" = sprintf("natural cubic spline, df = %d", res$spec$df)), s)
+  }
   tx <- identical(res$level, "transcript")
   if (e %in% c("DESeq2", "edgeR")) s <- c(s, setNames(yn(res$length_offset),
                                              if (tx) "Effective-length offsets" else "Gene-length offsets"))
@@ -165,6 +192,7 @@ de_run_record <- function(res, padj_cutoff = 0.05, lfc_cutoff = 1, source = NULL
     out <- data.frame(Comparison = id, Target = cr$target, Reference = cr$reference,
                       Tested = n[["tested"]], Up = n[["up"]], Down = n[["down"]])
     if (identical(res$level, "dtu")) out$`Genes with DTU` <- dtu_gene_count(res$results[[id]], padj_cutoff)
+    if (!is.null(res$spec)) out <- cbind(Comparison = id, Question = contrast_question(cr, res$spec), out[, -(1:3)])
     out
   }))
   set <- de_engine_settings(res)
@@ -240,7 +268,7 @@ de_reproduce_script <- function(res) {
       "",
       "# Design table; factor levels are written out so they match the app exactly",
       "coldata <- data.frame(row.names = sheet$sample)")
-  for (v in c(cov, main)) {
+  for (v in if (is.null(res$spec)) c(cov, main) else setdiff(colnames(cd), "sample")) {
     if (is.numeric(cd[[v]])) {
       add(sprintf("coldata[[%s]] <- as.numeric(sheet[[%s]])", .dq(v), .dq(v)))
     } else {
@@ -313,6 +341,10 @@ de_reproduce_script <- function(res) {
       sprintf("  write.table(df, file.path(\"reproduced\", paste0(id, \".%s.results.tsv\")),", eng_file),
       "              sep = \"\\t\", quote = FALSE, row.names = FALSE, na = \"NA\")",
       "}", "")
+  if (!is.null(res$spec)) {   # interaction or time course: the app's own functions do the fitting
+    add(dm_script_lines(res))
+    e <- "model"
+  }
 
   if (e %in% c("limma", "edgeR")) {
     block <- o$limma_block
@@ -472,6 +504,26 @@ de_reproduce_script <- function(res) {
   L
 }
 
+#' Script lines for an interaction or time-course run: the dm_* functions as the app
+#' ran them, the model specification, the settings, and the fit.
+dm_script_lines <- function(res) {
+  sp <- res$spec; key <- tolower(switch(res$engine, limma = "limma", edgeR = "edger", res$engine))
+  L <- character(0); add <- function(...) L <<- c(L, ...)
+  for (v in sp$covariates) if (is.numeric(res$coldata[[v]]))
+    add(sprintf("coldata[[%s]] <- as.numeric(scale(coldata[[%s]]))   # centred and scaled", .dq(v), .dq(v)))
+  for (cl in c("reference", "target", "level", "level_ref"))
+    add(sprintf("contrasts$%s[is.na(contrasts$%s)] <- \"\"", cl, cl))
+  add("", "# ---- the app's functions for interaction and time-course models ------------------------")
+  for (f in DM_CORE_FUNS) add("", paste(f, "<-", paste(deparse(get(f, mode = "function")), collapse = "\n")))
+  add("", "# ---- run -------------------------------------------------------------------------------",
+      sprintf("spec <- %s", .dq(sp[!vapply(sp, is.null, logical(1))])),
+      sprintf("opt <- %s", .dq(dm_options(res$settings))),
+      sprintf("out <- dm_run(%s, counts, coldata, spec, contrasts, opt, %s)", .dq(key),
+              if (isTRUE(res$length_offset)) "lengths" else "NULL"),
+      "for (id in names(out$results)) save_result(out$results[[id]], id)")
+  L
+}
+
 # ---- export bundle ---------------------------------------------------------------
 
 .write_tsv <- function(df, file) utils::write.table(df, file, sep = "\t", quote = FALSE,
@@ -500,9 +552,13 @@ write_de_bundle <- function(res, file, padj_cutoff = 0.05, lfc_cutoff = 1,
     .write_tsv(de_result_for_export(res, id, annotation),
                file.path(dir, "results", paste0(id, ".", eng_file, ".results.tsv")))
   }
+  if (identical(res$level, "dtu")) for (id in names(res$results)) {
+    s <- tryCatch(isoform_switches(res, id, padj_cutoff), error = function(e) NULL)
+    if (!is.null(s) && nrow(s)) .write_tsv(s, file.path(dir, "results", paste0(id, ".isoform_switches.tsv")))
+  }
   .write_tsv_exact(.matrix_df(res$input_counts), file.path(dir, "counts.tsv"))
   utils::write.csv(de_samplesheet(res), file.path(dir, "samplesheet.csv"), row.names = FALSE)
-  utils::write.csv(de_contrasts_table(res$contrasts, res$covariates), file.path(dir, "contrasts.csv"),
+  utils::write.csv(de_contrasts_table(res$contrasts, res$covariates, res$spec), file.path(dir, "contrasts.csv"),
                    row.names = FALSE)
   if (isTRUE(res$length_offset) && !is.null(res$lengths_used))
     .write_tsv_exact(.matrix_df(res$lengths_used), file.path(dir, "lengths.tsv"))

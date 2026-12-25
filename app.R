@@ -1,8 +1,9 @@
 # =============================================================================
 # DEGexplorer -- an interactive workbench for RNA-seq differential expression
 #
-#   Volcano | MA | expression scatter | PCA + scree | heatmap |
-#   GO/KEGG/MSigDB enrichment | enrichment gallery | gene intelligence
+#   Differential expression (groups, interactions, time courses), transcript usage |
+#   volcano | MA | scatter | PCA | heatmap | gene clusters |
+#   GO/KEGG/MSigDB over-representation and GSEA | gene intelligence
 #
 # Run with:   shiny::runApp()      (from this directory)
 #        or:  R -e 'shiny::runApp("path/to/DEGexplorer", launch.browser = TRUE)'
@@ -22,10 +23,17 @@ suppressPackageStartupMessages({
   library(grid)
 })
 
+# The interface is built with these three; without them the app cannot start.
+local({
+  miss <- Filter(function(p) !requireNamespace(p, quietly = TRUE), c("shinyjs", "colourpicker", "shinythemes"))
+  if (length(miss)) stop("DEGexplorer needs these packages: ", paste(miss, collapse = ", "), ".\nRun:  install.packages(c(",
+                         paste0('"', miss, '"', collapse = ", "), "))\nor  source(\"install_dependencies.R\")", call. = FALSE)
+})
 # Optional at load time; the app reports precisely what is missing where used.
-for (p in c("shinyjs", "colourpicker", "shinythemes", "openxlsx", "gridExtra")) {
+for (p in c("openxlsx", "gridExtra", "plotly")) {
   if (!requireNamespace(p, quietly = TRUE)) {
-    warning(sprintf("Package '%s' is not installed; some controls will be unavailable. Run install.packages('%s').", p, p))
+    message(sprintf("Package '%s' is not installed; %s will be unavailable. Run install.packages(\"%s\").", p,
+                    c(openxlsx = "Excel files", gridExtra = "some two-panel figures", plotly = "interactive plots")[[p]], p))
   }
 }
 
@@ -50,12 +58,12 @@ assign("app_file", function(...) {
 }, envir = globalenv())
 
 # ---- load modules -----------------------------------------------------------
-for (f in c("utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
+for (f in c("hosting.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
             "plots_de.R", "plots_qc.R", "enrichment.R", "enrichment_tables.R",
-            "plots_enrichment.R", "gene_report.R",
+            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "clusters.R", "interactive.R",
             "sheet_editor.R", "organisms.R", "annotation_sources.R", "transcripts.R",
             "de_analysis.R", "dtu.R", "de_qc.R", "de_report.R", "analysis_ui.R", "analysis_server.R",
-            "gene_explorer.R",
+            "gene_explorer.R", "gene_set_tabs.R",
             "ui.R", "server.R")) {
   source(app_file("R", f), local = FALSE, encoding = "UTF-8")
 }
