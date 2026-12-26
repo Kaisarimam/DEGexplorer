@@ -1,5 +1,6 @@
 # DEGexplorer, development version
 
+- The app is online at <https://kaisarimam-degexplorer.share.connect.posit.cloud>.
 - A public server runs without KEGG, because KEGG asks public services for a licence. The
   app you run yourself still has it.
 - `deploy/connect_cloud.R` writes the package list for Posit Connect Cloud.

@@ -4,7 +4,7 @@
 
 DEGexplorer is an R Shiny app for RNA-seq differential expression analysis. You give it a count matrix, or a results table you already have, and work through the rest by clicking: choose the comparison, check the quality control plots, look at individual genes, run GO and KEGG enrichment, and export the figures.
 
-It runs on your own computer, and your count data aren't uploaded anywhere. You need R installed, but you don't need to write any R code.
+**[Try it in your browser](https://kaisarimam-degexplorer.share.connect.posit.cloud)**, with nothing to install. For your own work, run it on your computer: your count data then aren't uploaded anywhere. You need R installed, but you don't need to write any R code.
 
 <img src="man/figures/app_volcano.png" width="49%" alt="Volcano plot in DEGexplorer, an R Shiny app for RNA-seq"> <img src="man/figures/app_heatmap.png" width="49%" alt="Heatmap of the top differentially expressed genes">
 
@@ -30,7 +30,9 @@ After an analysis you can download an R script that repeats it. The script calls
 
 ## Try it
 
-Install the packages the app needs to start:
+The quickest way is the [online version](https://kaisarimam-degexplorer.share.connect.posit.cloud). It opens with an example loaded. It runs on a small free server, so large analyses are slower there, uploads are limited to 300 MB, and KEGG is switched off because KEGG asks public services for a licence. Don't use it for unpublished or patient-derived data.
+
+To try it on your own computer, install the packages the app needs to start:
 
 ```r
 install.packages(c(

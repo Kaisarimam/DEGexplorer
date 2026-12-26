@@ -68,7 +68,7 @@ footer{border-top:1px solid var(--line);margin-top:56px;padding-top:20px;padding
 <header><div>
 <h1>DEGexplorer</h1>
 <p class="lead">An R Shiny app for RNA-seq differential expression analysis. Load your counts, or results you already have, and get to figures and enriched pathways without writing R code.</p>
-<a class="btn main" href="https://github.com/Kaisarimam/DEGexplorer">Get it on GitHub</a><a class="btn" href="https://github.com/Kaisarimam/DEGexplorer/blob/main/docs/user-guide.md">Read the user guide</a>
+<a class="btn main" href="https://kaisarimam-degexplorer.share.connect.posit.cloud">Try it in your browser</a><a class="btn" href="https://github.com/Kaisarimam/DEGexplorer">Get it on GitHub</a><a class="btn" href="https://github.com/Kaisarimam/DEGexplorer/blob/main/docs/user-guide.md">Read the user guide</a>
 </div></header>
 <main>
 <figure><img src="images/app_volcano.png" width="1400" height="886" alt="Volcano plot in DEGexplorer with interferon genes labelled"><figcaption>The volcano tab with the example data that comes with the app.</figcaption></figure>
@@ -100,14 +100,15 @@ footer{border-top:1px solid var(--line);margin-top:56px;padding-top:20px;padding
 </table></div>
 
 <h2>Try it</h2>
-<p>You need R 4.2 or newer. In R, install the packages the app needs to start, then run it from GitHub. It opens with an example loaded.</p>
+<p>The <a href="https://kaisarimam-degexplorer.share.connect.posit.cloud">online version</a> needs nothing installed. It is meant for trying the app: it runs on a small server, and KEGG is switched off there.</p>
+<p>For your own data, run the app on your computer. You need R 4.2 or newer. In R, install the packages the app needs to start, then run it from GitHub. It opens with an example loaded.</p>
 <pre><code>install.packages(c(
   "shiny", "ggplot2", "ggrepel", "pheatmap", "DT", "readr",
   "RColorBrewer", "matrixStats", "shinyjs", "shinythemes", "colourpicker"
 ))
 
 shiny::runGitHub("DEGexplorer", "Kaisarimam")</code></pre>
-<p>The <a href="https://github.com/Kaisarimam/DEGexplorer#install-it-properly">installation instructions</a> cover the packages for differential expression and enrichment. The app runs on your own computer, and your count data aren't uploaded anywhere.</p>
+<p>The <a href="https://github.com/Kaisarimam/DEGexplorer#install-it-properly">installation instructions</a> cover the packages for differential expression and enrichment. On your own computer, your count data aren't uploaded anywhere.</p>
 
 <h2>How to cite</h2>
 <p>Imam, M. K. (2026). <em>DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage</em> (version 1.1.0) [Computer software]. Zenodo. <a href="https://doi.org/10.5281/zenodo.25635401">https://doi.org/10.5281/zenodo.25635401</a></p>
