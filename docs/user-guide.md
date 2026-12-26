@@ -36,6 +36,8 @@ There are two ways in. The **Data** tab loads results you already have. The **An
 
 The gene explorer and gene intelligence are under **Genes**. Over-representation analysis, GSEA and the gallery are under **Enrichment**.
 
+The [online version](https://kaisarimam-degexplorer.share.connect.posit.cloud) is the same app on a small public server. It differs in four ways: uploads are limited to 300 MB, it can't read folders on a computer (upload a zip instead), KEGG is switched off, and it runs one analysis at a time. Use it to try the app, and run your own data on your own computer.
+
 ## Loading your data
 
 ### Files the app can use

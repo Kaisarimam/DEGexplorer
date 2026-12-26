@@ -52,6 +52,7 @@ collect_labels <- function(input, p) {
 app_server <- function(input, output, session) {
 
   options(shiny.maxRequestSize = max_upload_mb() * 1024^2)   # 2 GB on a personal computer (full GTFs)
+  session$onSessionEnded(function() log_memory())
 
   rv <- reactiveValues(
     de = NULL, de_raw = NULL, de_notes = character(0), de_pipeline = NULL,
