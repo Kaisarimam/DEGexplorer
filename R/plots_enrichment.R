@@ -477,6 +477,8 @@ make_kegg_category_plot <- function(df, top_n = 30, rank_by = "p.adjust", cutoff
                                     style = default_style(), title = NULL,
                                     xlab = NULL, ylab = NULL) {
   st <- resolve_style(style); value <- match.arg(value)
+  if (is.null(df)) stop("This figure draws KEGG results, and none are loaded. ",
+                        if (kegg_enabled()) "Run GO + KEGG, or import a KEGG table." else "KEGG is off on this public server, but you can import a KEGG table.")
   d <- gallery_top(df, top_n, rank_by, cutoff); .need_terms(d, "the pathway category plot")
   d$Class <- kegg_pathway_class(d$ID)
   present <- intersect(KEGG_CLASSES, unique(d$Class))

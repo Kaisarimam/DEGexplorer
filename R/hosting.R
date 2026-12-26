@@ -51,10 +51,18 @@ KEGG_OFF_NOTE <- paste("KEGG is switched off on this public server, because KEGG
 #' Drops KEGG from a set of choices when it is switched off.
 without_kegg <- function(x, drop = "KEGG") if (kegg_enabled()) x else x[!x %in% drop]
 
+#' One line in the server's log when a visitor leaves: how much memory R holds.
+log_memory <- function(what = "visitor left") {
+  f <- "/proc/self/status"
+  if (!is_hosted() || !file.exists(f)) return(invisible())
+  mb <- function(k) round(as.numeric(gsub("[^0-9]", "", grep(k, readLines(f, warn = FALSE), value = TRUE)[1])) / 1024)
+  message(sprintf("[DEGexplorer] %s; memory %s MB, highest %s MB", what, mb("^VmRSS"), mb("^VmHWM")))
+}
+
 hosting_notice <- function() {
   if (!is_hosted()) return(NULL)
   shiny::div(class = "note-warn", style = "font-size:.9em",
-    shiny::strong("Public server. "), sprintf("Files are used only in your session and are deleted when you close the page; uploads are limited to %s MB. ", format(max_upload_mb())),
+    shiny::strong("Public server. "), sprintf("Files are used only in your session and are deleted when you close the page; uploads are limited to %s MB. Analyses run one at a time, so if the page seems to wait, another visitor's analysis is probably running. ", format(max_upload_mb())),
     "For unpublished, patient-derived or very large data, and for KEGG pathways, run DEGexplorer on your own computer: ",
     shiny::a("github.com/Kaisarimam/DEGexplorer", href = "https://github.com/Kaisarimam/DEGexplorer", target = "_blank"), ".")
 }

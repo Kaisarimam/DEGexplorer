@@ -26,8 +26,16 @@ There are two ways to run it.
 - On your own server, use the `Dockerfile` in the repository. It installs everything
   and serves the app on port 7860.
 
-Neither route has been tested with version 1.1.0 yet. If you try one, please report how
-it went.
+The [online version](https://kaisarimam-degexplorer.share.connect.posit.cloud) runs on Connect Cloud's free plan since December 2026. Three
+things we learned:
+
+- Set the memory to 4 GB (Settings > Compute). With the default 2 GB the server runs out of
+  memory while it compiles EBSeq.
+- Every republish compiles the Bioconductor packages again, which takes about 15 minutes, and
+  the app is offline meanwhile. Collect changes before you push to `connect-cloud`.
+- Set at most two worker processes (Settings > Runtime), because each one can need 1 to 2 GB.
+
+The `Dockerfile` has not been tested yet. If you try it, please report how it went.
 
 One R process serves its visitors one after the other: while an analysis runs, others on
 the same process wait. Allow about 2 GB of memory per process for a human gene matrix
