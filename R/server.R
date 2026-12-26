@@ -60,9 +60,10 @@ app_server <- function(input, output, session) {
     gene_ann = NULL, universe_ids = NULL, de_info = NULL,
     meta = NULL, loaded = FALSE, source_label = "",
     enrich_single = NULL, enrich_up = NULL, enrich_down = NULL,
-    enrich_split = FALSE, enrich_db = NULL, enrich_sets = list(),
+    enrich_split = FALSE, enrich_db = NULL, enrich_sets = list(), enrich_run = NULL, enrich_pwf = NULL,
+    gmt = NULL, settest = NULL, gsva = NULL, spia = NULL, compare = NULL, string = NULL, more_sets = list(),   # R/enrichment_tabs.R
     gsea = NULL, gsea_sets = list(), clusters = NULL, cluster_sets = list(), cl_ks = NULL, cl_enrich = NULL,
-    spec = NULL, run_results = NULL, run_at = NULL, cmp_groups = NULL,   # set by the Analysis tab
+    run = NULL, run_cmp = NULL, spec = NULL, run_results = NULL, run_at = NULL, cmp_groups = NULL,   # set by the Analysis tab
     norm_label = NULL, cmp_label = NULL, lfc_label = NULL,   # the comparison in words, and what log2FoldChange means in it
     gene_report_html = NULL, gene_report_msg = NULL,
     gal = NULL, gal_objs = list(),
@@ -137,14 +138,17 @@ app_server <- function(input, output, session) {
   #' Results derived from the previous table no longer apply. Clusters stay when only the
   #' comparison changed within the same run (run_at), because they use the same samples.
   reset_enrichment <- function(run_at = NULL) {
+    same_run <- identical(run_at, rv$run_at)
     rv$gsea <- NULL; rv$gsea_sets <- list()
     if (is.null(run_at) || !identical(run_at, rv$run_at)) {
       rv$clusters <- NULL; rv$cluster_sets <- list(); rv$cl_ks <- NULL; rv$cl_enrich <- NULL
     }
-    if (is.null(run_at)) { rv$spec <- NULL; rv$run_results <- NULL; rv$cmp_groups <- NULL; rv$cmp_label <- NULL; rv$lfc_label <- NULL; rv$norm_label <- NULL }
+    if (is.null(run_at)) { rv$spec <- NULL; rv$run_results <- NULL; rv$cmp_groups <- NULL; rv$cmp_label <- NULL; rv$lfc_label <- NULL; rv$norm_label <- NULL; rv$run <- NULL; rv$run_cmp <- NULL }
     rv$run_at <- run_at
     rv$enrich_single <- NULL; rv$enrich_up <- NULL; rv$enrich_down <- NULL
-    rv$enrich_split <- FALSE; rv$enrich_sets <- list()
+    rv$enrich_split <- FALSE; rv$enrich_sets <- list(); rv$enrich_run <- NULL; rv$enrich_pwf <- NULL
+    rv$settest <- NULL; rv$gsva <- NULL; rv$spia <- NULL; rv$string <- NULL; rv$more_sets <- list()
+    if (is.null(run_at) || !same_run) rv$compare <- NULL
     # Gallery results computed from the previous DE table no longer apply.
     # Imported tables are independent of it and stay.
     if (identical(rv$gal_kind, "run")) {
@@ -267,6 +271,7 @@ app_server <- function(input, output, session) {
         u  <- read_table_auto(input$up_universe$datapath)
         um <- detect_de_columns(u)
         if (is.na(um$gene_id)) stop("No gene id column found in the unfiltered results file.")
+        if (!is.na(um$padj) && any(!is.na(suppressWarnings(as.numeric(u[[um$padj]]))))) u <- u[!is.na(suppressWarnings(as.numeric(u[[um$padj]]))), , drop = FALSE]
         universe_ids <- unique(as.character(u[[um$gene_id]]))
         universe_ids <- universe_ids[!is.na(universe_ids) & universe_ids != ""]
       }
@@ -514,7 +519,18 @@ app_server <- function(input, output, session) {
   })
 
   #' Gene sets offered by every "Genes from a gene set or cluster" picker.
-  all_gene_sets <- reactive(c(rv$cluster_sets, rv$enrich_sets, rv$gsea_sets))
+  all_gene_sets <- reactive(c(rv$cluster_sets, rv$enrich_sets, rv$gsea_sets, rv$more_sets))
+
+  #' Expression of a gene set across the samples, for the enrichment tabs.
+  term_heatmap <- function(ids, title, style) {
+    if (is.null(rv$norm_supplied) && is.null(rv$counts)) stop("The heatmap needs an expression matrix. Load one on the Data tab.")
+    if (is.null(rv$meta)) stop("The heatmap needs a sample sheet.")
+    m <- rv$norm_supplied %||% normalise_counts(rv$counts, NULL, "logcpm"); v <- enrichment_gene_view(rv$de)
+    if ("parent_gene_id" %in% colnames(rv$de)) { r <- v$gene_id; k <- rv$de$gene_id[order(rv$de$padj, na.last = TRUE)]; p <- rv$de$parent_gene_id[match(k, rv$de$gene_id)]; k <- k[!duplicated(p)]; m <- m[intersect(k, rownames(m)), , drop = FALSE]; rownames(m) <- rv$de$parent_gene_id[match(rownames(m), rv$de$gene_id)] }
+    ids <- unique(ids[!is.na(ids)]); grp <- natural_sort(unique(rv$meta$condition))
+    make_heatmap(ids, m, rv$meta, v, annotate_by = "condition", style = style, title = .trunc_label(title, 80), max_genes = 200,
+                 reference = if (!is.null(rv$cmp_groups) && all(rv$cmp_groups %in% grp)) rv$cmp_groups[1] else default_reference(grp))$plot
+  }
 
   # generic gene-selection resolver per prefix
   genes_for <- function(p) {
@@ -915,6 +931,13 @@ app_server <- function(input, output, session) {
 
   output$enrich_pkg_note <- renderUI({
     miss <- enrichment_missing_packages(input$e_database %||% "BP", input$e_plot_type %||% "dot", organism())
+    if (identical(input$e_method, "goseq")) {
+      if (!has_pkg("goseq")) miss <- c(miss, 'BiocManager::install("goseq")')
+      else if (is.null(rv$lengths)) miss <- c(miss, "# goseq needs gene lengths. Load a lengths file or a GTF on the Data tab.")
+    }
+    r <- rv$enrich_run
+    if (!length(miss) && !is.null(r)) return(div(class = "note-ok", sprintf("%s, %s.", database_label(r$database), if (r$method == "goseq") "corrected for gene length with goseq" else "hypergeometric test"),
+      tags$ul(style = "margin:6px 0 0 0", lapply(c(r$notes, paste("Database:", r$version %||% "version not recorded")), tags$li))))
     if (!length(miss)) {
       if ((input$e_database %||% "BP") %in% GO_RELEASE_DATABASES) {
         return(div(class = "note-ok", sprintf(paste(
@@ -930,27 +953,60 @@ app_server <- function(input, output, session) {
                      tags$pre(paste(miss, collapse = "\n"))))
   })
 
+  # The user's own background: pasted or from a file, as ids or symbols.
+  background_ids <- reactive({
+    f <- input$e_bg_file; x <- c(split_ids(input$e_bg_text), if (!is.null(f)) split_ids(paste(readLines(f$datapath, warn = FALSE), collapse = "\n")))
+    if (!length(x) || is.null(rv$de)) return(list(ids = NULL, given = 0L))
+    v <- enrichment_gene_view(rv$de); b <- function(s) sub("\\.[0-9]+$", "", s)
+    i <- match(b(x), b(v$gene_id)); s <- match(toupper(x), toupper(v$display_gene)); i[is.na(i)] <- s[is.na(i)]
+    ids <- v$gene_id[i]; ids[is.na(ids)] <- x[is.na(ids)]      # genes outside the table still count as background
+    list(ids = unique(ids), given = length(x), matched = sum(!is.na(i)))
+  })
+  output$e_bg_note <- renderUI({ b <- background_ids(); if (!b$given) return(NULL); small(sprintf("%s genes, %s of them in the results table.", format(b$given, big.mark = ","), format(b$matched, big.mark = ","))) })
+  # Transcription factors and tissues have large target sets, so the size limits follow the database.
+  for (p in c("e", "gs", "st", "gv", "cc")) local({ q <- p
+    observeEvent(input[[paste0(q, "_database")]], { d <- GENE_SET_CATALOGUE[[input[[paste0(q, "_database")]]]]
+      updateNumericInput(session, paste0(q, "_max"), value = d$max %||% 500); if (q == "e") updateNumericInput(session, "e_min", value = d$min %||% 5) }) })
+
   observeEvent(input$e_run, {
     req(rv$de)
     d <- de_classified()
     g_up <- enrichment_ids(rv$de, d$gene_id[d$status == "Up"])
     g_dn <- enrichment_ids(rv$de, d$gene_id[d$status == "Down"])
-    universe <- enrichment_universe(rv$de, rv$universe_ids, rownames(rv$counts))
-    if (length(universe) <= nrow(rv$de) * 1.1 && isTRUE(rv$de_info$filtered)) {
+    bg <- tryCatch(enrichment_background(rv$de, input$e_background %||% "tested", rv$universe_ids, rownames(rv$counts), isTRUE(rv$de_info$filtered), background_ids()$ids), error = function(e) e)
+    if (inherits(bg, "error")) { showNotification(conditionMessage(bg), type = "error", duration = 12); return(invisible()) }
+    universe <- bg$ids
+    if (!is.null(universe) && length(universe) <= nrow(rv$de) * 1.1 && isTRUE(rv$de_info$filtered)) {
       showNotification(paste(
         "This results table is pre-filtered, so enrichment is testing the DEGs against themselves.",
         "Load the unfiltered '*.results.tsv' as the enrichment background on the Data tab."),
         type = "warning", duration = 15)
     }
     do_split <- identical(input$e_gene_source, "all") && isTRUE(input$e_split)
-    run1 <- function(g) tryCatch(
-      run_enrichment(g, universe, input$e_database, input$e_pvalue_cutoff, input$e_qvalue_cutoff,
-                     symbol_map = enrichment_symbol_map(rv$de), organism = organism()),
-      error = function(e) e)
+    goseq <- identical(input$e_method, "goseq"); sm <- enrichment_symbol_map(rv$de); padj <- input$e_padj %||% "BH"
+    lo <- input$e_min %||% 10; hi <- input$e_max %||% 500; gos <- list()
+    if (goseq && is.null(universe)) universe <- enrichment_background(rv$de)$ids
+    run1 <- function(g, name = "genes") tryCatch({
+      if (goseq) {
+        r <- run_goseq(g, universe, rv$lengths, input$e_database, sm, organism(), rv$gmt, lo, hi, padj); gos[[name]] <<- r
+        goseq_as_enrich_result(r, input$e_pvalue_cutoff, organism())
+      } else run_enrichment(g, universe, input$e_database, input$e_pvalue_cutoff, input$e_qvalue_cutoff,
+                            symbol_map = sm, organism = organism(), p_adjust = padj, min_size = lo, max_size = hi, custom = rv$gmt)
+    }, error = function(e) e)
+    # what the zip needs to repeat the test
+    remember <- function(genes, res) {
+      n <- if (goseq) NA_integer_ else ora_background_size(res)
+      counted <- if (is.na(n)) NULL else if (identical(input$e_database, "CUSTOM")) sprintf("All %s background genes count in the test, also those in none of your sets.", format(n, big.mark = ",")) else
+        sprintf("%s of them are in at least one set of this database. Only these count in the test (clusterProfiler's rule).", format(n, big.mark = ","))
+      rv$enrich_run <- list(genes = genes, universe = universe, database = input$e_database, organism = organism(), symbol_map = sm, custom = if (identical(input$e_database, "CUSTOM")) rv$gmt else NULL,
+        method = if (goseq) "goseq" else "ora", goseq = gos, version = if (goseq) gos[[1]]$version else attr(res, "dex_version"), notes = c(bg$note, counted, if (goseq) gos[[1]]$notes),
+        settings = list(p_adjust = padj, pvalue_cutoff = input$e_pvalue_cutoff, qvalue_cutoff = input$e_qvalue_cutoff, min_size = lo, max_size = hi))
+      rv$enrich_pwf <- if (goseq) gos[[1]] else NULL
+    }
 
     if (do_split) {
       withProgress(message = "Running enrichment (up + down)...", value = 0.3, {
-        ru <- run1(g_up); incProgress(0.4); rd <- run1(g_dn)
+        ru <- run1(g_up, "Up"); incProgress(0.4); rd <- run1(g_dn, "Down")
       })
       ok_u <- !inherits(ru, "error"); ok_d <- !inherits(rd, "error")
       if (!ok_u) showNotification(paste("Up-regulated:", conditionMessage(ru)), type = "error", duration = 12)
@@ -960,6 +1016,7 @@ app_server <- function(input, output, session) {
       rv$enrich_up <- if (ok_u) ru else NULL
       rv$enrich_down <- if (ok_d) rd else NULL
       rv$enrich_split <- TRUE; rv$enrich_db <- input$e_database
+      remember(c(if (ok_u) list(Up = g_up), if (ok_d) list(Down = g_dn)), if (ok_u) ru else rd)
       rv$enrich_sets <- enrichment_sets_to_rows(c(
         if (ok_u) enrichment_gene_sets(ru, input$e_database, "Up") else list(),
         if (ok_d) enrichment_gene_sets(rd, input$e_database, "Down") else list()), rv$de)
@@ -982,6 +1039,7 @@ app_server <- function(input, output, session) {
                        else sprintf("Enrichment complete: %d term(s).", n),
                        type = if (n == 0) "warning" else "message")
       rv$enrich_single <- res; rv$enrich_up <- NULL; rv$enrich_down <- NULL
+      remember(list(genes = g), res)
       rv$enrich_split <- FALSE; rv$enrich_db <- input$e_database
       rv$enrich_sets <- enrichment_sets_to_rows(enrichment_gene_sets(res, input$e_database), rv$de)
     }
@@ -1038,6 +1096,18 @@ app_server <- function(input, output, session) {
                   "No enrichment results yet \u2014 choose your options and press Run enrichment."))
     lb <- collect_labels(input, "e")
     ttl <- axis_label(lb$title, "Enrichment results")
+    if (input$e_plot_type == "pwf") {
+      if (is.null(rv$enrich_pwf)) stop("Choose 'Corrected for gene length (goseq)' and run the enrichment to see the length bias.")
+      return(make_pwf_plot(rv$enrich_pwf, style = collect_style(input, "e"), title = if (identical(ttl, "Enrichment results")) NULL else ttl))
+    }
+    if (input$e_plot_type %in% c("upset", "pathway")) {
+      s <- lapply(rv$enrich_sets, identity); if (!length(s)) stop("No significant terms to plot.")
+      if (input$e_plot_type == "upset") { names(s) <- sub("  \\([^()]*\\)$", "", names(s))
+        n <- if (isTRUE(rv$enrich_split)) unlist(lapply(c("\\[Up\\]", "\\[Down\\]"), function(k) utils::head(grep(paste0("^", k), names(s)), 6))) else seq_len(min(12, length(s)))
+        return(make_upset_plot(s[n], style = collect_style(input, "e"), title = if (identical(ttl, "Enrichment results")) "Significant genes shared between terms" else ttl)) }
+      k <- if (isTRUE(input$e_term %in% names(s))) input$e_term else names(s)[1]
+      return(term_heatmap(s[[k]], if (identical(ttl, "Enrichment results")) k else ttl, collect_style(input, "e")))
+    }
     build_enrichment_figure(
       plot_type = input$e_plot_type, database = rv$enrich_db,
       res_single = rv$enrich_single, res_up = rv$enrich_up, res_down = rv$enrich_down,
@@ -1052,7 +1122,10 @@ app_server <- function(input, output, session) {
     if (input$e_plot_type %in% c("cnet", "heat")) h <- max(h, 720)
     tagList(plotOutput("enrich_plot", height = paste0(h, "px")), hr())
   })
-  output$enrich_plot <- renderPlot(enrich_plot_obj())
+  output$enrich_plot <- renderPlot(draw_figure(tryCatch(enrich_plot_obj(), shiny.silent.error = function(e) stop(e), error = function(e) e)))
+  observe({ n <- names(rv$enrich_sets); updateSelectizeInput(session, "e_term", choices = if (length(n)) n else c("Run an enrichment first" = ""), server = TRUE) })
+  output$e_dl_zip <- downloadHandler(filename = function() stamp_name(paste0("enrichment_", rv$enrich_db %||% "results"), "zip"), contentType = "application/zip",
+    content = function(f) { req(rv$enrich_run); write_ora_bundle(rv$enrich_run, enrich_table_df() %||% data.frame(), f, rv$source_label %||% "") })
 
   output$e_dl_csv <- downloadHandler(
     filename = function() stamp_name(paste0("enrichment_", rv$enrich_db %||% "results"), "csv"),
@@ -1132,7 +1205,7 @@ app_server <- function(input, output, session) {
     genes <- enrichment_ids(rv$de, switch(input$x_gene_source %||% "all",
                     up = d$gene_id[d$status == "Up"], down = d$gene_id[d$status == "Down"],
                     d$gene_id[d$status %in% c("Up", "Down")]))
-    universe <- enrichment_universe(rv$de, rv$universe_ids, rownames(rv$counts))
+    universe <- enrichment_background(rv$de, "tested", rv$universe_ids, rownames(rv$counts), isTRUE(rv$de_info$filtered))$ids
     results <- list(); notes <- character(0)
     withProgress(message = "Running enrichment", value = 0, {
       for (db in without_kegg(GALLERY_DATABASES)) {
@@ -1516,7 +1589,8 @@ app_server <- function(input, output, session) {
   gene_explorer_server(input, output, session, rv, de_classified, get_expression,
                        matrix_choices, register_export)
 
-  gsea_server(input, output, session, rv, organism, register_export, collect_style)
+  gsea_server(input, output, session, rv, organism, register_export, collect_style, term_heatmap)
+  enrichment_tabs_server(input, output, session, rv, de_classified, get_expression, organism, register_export, collect_style, term_heatmap)
   clusters_server(input, output, session, rv, de_classified, figure_matrix, matrix_choices, organism, register_export, collect_style)
 
   # PCA exports both panels: the scree plot is stacked underneath so one file

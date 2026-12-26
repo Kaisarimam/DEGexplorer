@@ -12,9 +12,10 @@ suppressPackageStartupMessages({
 })
 
 root <- if (file.exists("app.R")) "." else ".."
-for (f in c("hosting.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
-            "plots_de.R", "plots_qc.R", "enrichment.R", "enrichment_tables.R",
-            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "clusters.R", "interactive.R", "de_analysis.R",
+app_file <- function(...) file.path(root, ...)
+for (f in c("hosting.R", "help.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
+            "plots_de.R", "plots_qc.R", "enrichment.R", "gene_sets.R", "enrichment_tables.R",
+            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "gene_set_methods.R", "gene_set_export.R", "clusters.R", "interactive.R", "de_analysis.R",
             "annotation_sources.R", "transcripts.R", "dtu.R", "de_qc.R", "de_report.R", "gene_explorer.R")) {
   source(file.path(root, "R", f))
 }
@@ -1383,7 +1384,7 @@ if (requireNamespace("fgsea", quietly = TRUE)) {
     r$by == "signed_p" && !is.null(r$note) && all(is.finite(r0$scores)) && all(names(r0$scores)[c(1:3, 1998:2000)] %in% g22) })
   check("transcript tables are ranked once per gene", {
     d <- de22[1:200, ]; d$parent_gene_id <- rep(sprintf("G%03d", 1:100), 2); r <- gsea_ranking(d); length(r$scores) == 100 && !anyDuplicated(names(r$scores)) })
-  for (w in GSEA_PLOTS) { f <- tempfile(fileext = ".png"); export_plot(build_gsea_figure(w, gs22, de22, ids = c("UP_SET", "DOWN_SET")), f, "png", 8, 6, 72) }
+  for (w in setdiff(GSEA_PLOTS, "pathway")) { f <- tempfile(fileext = ".png"); export_plot(build_gsea_figure(w, gs22, de22, ids = c("UP_SET", "DOWN_SET")), f, "png", 8, 6, 72) }
   check("GSEA figures draw", TRUE)
   check("GSEA script repeats the run", {
     z <- tempfile(fileext = ".zip"); write_gsea_bundle(gs22, de22, z); x <- tempfile(); dir.create(x); utils::unzip(z, exdir = x)
@@ -1459,8 +1460,8 @@ if (HAS_PLOTLY) check("interactive figures build and carry gene ids", {
                    live_scatter(data.frame(gene_id = dd$gene_id, x = runif(3000), y = runif(3000)), dd, col, "g1", default_style(), "a", "b", "log2 CPM")), plotly::plotly_build)
   n <- vapply(b, function(p) sum(vapply(p$x$data, function(t) length(t$key), 0L)), 0L)
   q <- plotly::plotly_build(live_pca(run_pca(x23), m23, "time", "batch")); all(n == 3000) && length(q$x$data) == 8 && !any(grepl("S<", unlist(b[[1]]$x$data[[1]]$text))) })
-check("MSigDB names keep gene names in capitals", identical(pretty_msigdb_name(c("HALLMARK_E2F_TARGETS", "HALLMARK_INTERFERON_ALPHA_RESPONSE", "HALLMARK_MYC_TARGETS_V1", "REACTOME_DNA_REPAIR")),
-  c("E2F targets", "Interferon alpha response", "MYC targets V1", "DNA repair")))
+check("MSigDB names keep gene names in capitals", identical(pretty_msigdb_name(c("HALLMARK_E2F_TARGETS", "HALLMARK_INTERFERON_ALPHA_RESPONSE", "HALLMARK_MYC_TARGETS_V1", "REACTOME_DNA_REPAIR", "REACTOME_RSV_HOST_INTERACTIONS", "REACTOME_COMPLEX_I_BIOGENESIS", "REACTOME_TRANSPORT_OF_MATURE_MRNAS", "REACTOME_G_ALPHA_I_SIGNALLING")),
+  c("E2F targets", "Interferon alpha response", "MYC targets V1", "DNA repair", "RSV host interactions", "Complex I biogenesis", "Transport of mature mRNAs", "G alpha i signalling")))
 check("hosted mode is off here and can be switched on", { old <- Sys.getenv("DEGEXPLORER_HOSTED"); a <- is_hosted(); Sys.setenv(DEGEXPLORER_HOSTED = "true"); b <- is_hosted() && max_upload_mb() == 300 && !is.null(hosting_notice())
   if (nzchar(old)) Sys.setenv(DEGEXPLORER_HOSTED = old) else Sys.unsetenv("DEGEXPLORER_HOSTED"); !a && b })
 check("a public server runs without KEGG unless its owner has a licence", { v <- c("DEGEXPLORER_HOSTED", "DEGEXPLORER_KEGG"); old <- Sys.getenv(v, unset = NA); here <- kegg_enabled() && "KEGG" %in% without_kegg(ENRICH_DATABASES)
@@ -1481,6 +1482,96 @@ check("figures export as SVG with text kept as text", { f <- tempfile(fileext = 
   x <- paste(readLines(f, warn = FALSE), collapse = " "); grepl("<svg", x) && (!requireNamespace("svglite", quietly = TRUE) || grepl("Label here", x)) })
 check("labels sort by the numbers in them and references are guessed", identical(natural_sort(c("t12", "t2", "t0")), c("t0", "t2", "t12")) &&
         default_reference(c("KO", "WT")) == "WT" && default_reference(c("drug", "DMSO")) == "DMSO" && default_reference(c("a", "b")) == "a")
+
+# ---- gene set methods, custom contrasts, help texts ---------------------------------------------
+# Every method is compared with a direct call of the package it is based on, or with the formula.
+has <- function(...) all(vapply(c(...), requireNamespace, NA, quietly = TRUE)); near <- function(a, b, tol = 1e-10) length(a) == length(b) && max(abs(a - b)) <= tol
+x50 <- standardise_de_table(deseq_raw)$data; bg50 <- enrichment_background(x50); cl50 <- classify_degs(x50, .05, 1, 0); sig50 <- cl50$gene_id[cl50$status != "NS"]; map50 <- enrichment_symbol_map(x50)
+gmt50 <- tempfile(fileext = ".gmt"); isg <- c("IFIT1","IFIT2","IFIT3","MX1","MX2","OAS1","OAS2","OAS3","ISG15","IFI6","IFI27","IFI44","RSAD2","XAF1","IRF7","STAT1","STAT2","ADAR","IFNAR1","JAK1")
+set.seed(3); expr50 <- x50$display_gene[!is.na(x50$padj) & nzchar(x50$display_gene)]
+writeLines(c(paste(c("ISG", "interferon genes", isg), collapse = "\t"), paste(c("RND", "", sample(expr50, 60)), collapse = "\t"), paste(c("RIBO", "ribosome", grep("^RP[LS][0-9]+[AX]?$", unique(expr50), value = TRUE)), collapse = "\t"), "", "BAD line"), gmt50)
+own50 <- read_gmt(gmt50)
+
+check("the catalogue holds 49 gene set databases, each with a label, a group and a description", length(GENE_SET_CATALOGUE) == 49 && !anyDuplicated(ENRICH_DATABASES) &&
+  all(vapply(GENE_SET_CATALOGUE, function(d) nzchar(d$label) && nzchar(d$group) && nzchar(d$about) && d$min < d$max, NA)) &&
+  all(c("BP", "MF", "CC", "KEGG", "REACTOME", "PANTHER", "BIOCARTA", "HALLMARK", "MSIG_C1", "MSIG_C8", "DO") %in% names(GENE_SET_CATALOGUE)))
+check("a GMT file is read, and written back unchanged", { f <- tempfile(); write_gmt(own50, c(ISG = "interferon genes"), f); b <- read_gmt(f); identical(names(own50), c("ISG", "RND", "RIBO")) && identical(b, own50) && setequal(own50$ISG, isg) })
+check("the default background is the genes with an adjusted p-value", setequal(bg50$ids, x50$gene_id[!is.na(x50$padj)]) && length(bg50$ids) == 17759 && is.null(enrichment_background(x50, "database")$ids) &&
+  identical(enrichment_background(x50, "custom", custom = c("a", "b", "a"))$ids, c("a", "b")) && grepl("Paste or upload", tryCatch(enrichment_background(x50, "custom"), error = conditionMessage)) &&
+  length(enrichment_background(standardise_de_table(filt_raw)$data, "tested", count_ids = paste0("G", 1:9000), filtered = TRUE)$ids) == 9000)
+if (has("clusterProfiler")) check("ORA with an uploaded GMT file is Fisher's exact test against every tested gene", { r <- run_enrichment(sig50, bg50$ids, "CUSTOM", 1, 1, map50, min_size = 2, custom = own50)
+  k <- term_gene_sets("CUSTOM", bg50$ids, map50, NULL, own50); U <- unique(stats::na.omit(unname(k$key[bg50$ids]))); S <- unique(stats::na.omit(unname(k$key[sig50]))); G <- intersect(k$sets$ISG, U)
+  p <- fisher.test(table(factor(U %in% G, c(TRUE, FALSE)), factor(U %in% S, c(TRUE, FALSE))), alternative = "greater")$p.value; dd <- as.data.frame(r)
+  near(log10(dd["ISG", "pvalue"]), log10(p), 1e-6) && ora_background_size(r) == length(U) && !ALL_TESTED %in% dd$ID && !ALL_TESTED %in% names(r@geneSets) && dd["RND", "pvalue"] > .01 })
+if (has("clusterProfiler")) check("the correction method and the set size limits are used", { a <- as.data.frame(run_enrichment(sig50, bg50$ids, "CUSTOM", 1, 1, map50, min_size = 2, custom = own50, p_adjust = "bonferroni"))
+  b <- as.data.frame(run_enrichment(sig50, bg50$ids, "CUSTOM", 1, 1, map50, min_size = 25, custom = own50)); near(a$p.adjust, pmin(1, a$pvalue * nrow(a)), 1e-12) && !"ISG" %in% b$ID })
+if (has("clusterProfiler", "org.Hs.eg.db", "GO.db")) check("GO enrichment equals enrichGO", { r <- as.data.frame(run_enrichment(sig50, bg50$ids, "MF", 1, 1, map50)); e2 <- entrez_pairs(bg50$ids, organism_info("human"), map50); q <- as.data.frame(clusterProfiler::enrichGO(unique(e2$key[e2$id %in% sig50]), "org.Hs.eg.db", "ENTREZID", "MF", 1, "BH", unique(e2$key), 1, 10, 500)); m <- match(r$ID, q$ID)
+  setequal(r$ID, q$ID) && near(r$pvalue, q$pvalue[m]) && near(r$p.adjust, q$p.adjust[m]) && identical(r$BgRatio, q$BgRatio[m]) && identical(r$Description, q$Description[m]) })
+if (has("goseq")) check("goseq lowers the weight of long genes, and tiny changes of the lengths do not matter", { set.seed(9); n <- 4000; id <- paste0("G", 1:n); len <- stats::setNames(round(exp(stats::rnorm(n, 7.5, .8))), id)
+  de <- id[stats::runif(n) < .02 + .25 * rank(len) / n]; long <- names(sort(-len))[1:900]; S <- list(LONG = sample(long, 80), ANY = sample(id, 80)); a <- goseq_core(de, id, len, S)$table; q <- goseq_core(de, id, len + 1e-9, S)$table
+  p <- function(z, s) z$over_represented_pvalue[z$category == s]; h <- stats::phyper(sum(S$LONG %in% de) - 1, 80, n - 80, length(de), lower.tail = FALSE); p(a, "LONG") > 5 * h && near(p(a, "ANY"), p(q, "ANY"), 1e-3) })
+
+if (has("limma", "edgeR")) {
+  cnt50 <- read_matrix_auto(file.path(root, "data", "example_rsem_gene_counts.tsv.gz"))$matrix; meta50 <- read_sample_metadata(file.path(root, "data", "example_samplesheet.csv")); md50 <- manual_design(meta50, colnames(cnt50), "condition", "mock", "stim", "donor")
+  st50 <- lapply(c(camera = "camera", fry = "fry", mroast = "mroast"), function(m) run_set_test(cnt50, md50, "CUSTOM", m, symbol_map = map50, custom = own50, nrot = 499))
+  check("CAMERA, FRY and MROAST equal direct limma calls", { v <- st50$camera$voom; S <- st50$camera$sets; k <- md50$contrast; f <- function(x) x$table$pvalue[match(names(S), x$table$ID)]
+    near(f(st50$camera), limma::camera(v, S, md50$design, contrast = k, sort = FALSE)$PValue) && near(f(st50$fry), limma::fry(v, S, md50$design, contrast = k, sort = "none")$PValue) &&
+      { set.seed(42); near(f(st50$mroast), limma::mroast(v, S, md50$design, contrast = k, nrot = 499, sort = "none")$PValue) } })
+  check("the interferon set is up in every test and ROAST tests one set", { r <- run_set_test(cnt50, md50, "CUSTOM", "roast", symbol_map = map50, custom = own50, roast_set = "ISG", nrot = 499)
+    all(vapply(st50, function(x) x$table$Direction[x$table$ID == "ISG"] == "Up" && x$table$p.adjust[x$table$ID == "ISG"] < .05, NA)) && nrow(r$table) == 1 && r$table$Direction == "Up" && r$table$pvalue < .05 })
+  check("groups that are confounded with a covariate are refused", { m <- meta50; m$batch <- m$condition; grepl("confounded", tryCatch(manual_design(m, colnames(cnt50), "condition", "mock", "stim", "batch"), error = conditionMessage)) })
+  check("the exported script repeats the set test", { z <- tempfile(fileext = ".zip"); write_settest_bundle(st50$fry, cnt50, z); o <- tempfile(); safe_unzip(z, o); w <- setwd(o)
+    s <- tryCatch(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", "reproduce_gene_set_test.R"), stdout = FALSE, stderr = FALSE), finally = setwd(w)); a <- utils::read.csv(file.path(o, "gene_set_tests.csv")); b <- utils::read.csv(file.path(o, "reproduced.csv"))
+    s == 0 && file.exists(file.path(o, "DATABASE.txt")) && near(a$pvalue, b$PValue[match(a$ID, b$X)]) })
+  if (has("GSVA")) {
+    gv50 <- lapply(c(gsva = "gsva", ssgsea = "ssgsea", zscore = "zscore", plage = "plage"), function(m) run_gsva(cnt50, md50, "CUSTOM", m, symbol_map = map50, custom = own50))
+    check("GSVA and ssGSEA scores equal direct calls, and the z-score is the summed z-scores over the root of n", { e <- gv50$gsva$expr; S <- gv50$gsva$sets; z <- t(scale(t(e[S$ISG, ])))
+      g <- suppressMessages(GSVA::gsva(GSVA::gsvaParam(e, S, minSize = 10, maxSize = 500), verbose = FALSE)); near(gv50$gsva$scores["ISG", ], g["ISG", ]) && near(gv50$zscore$scores["ISG", ], colSums(z) / sqrt(nrow(z)), 1e-8) })
+    check("the interferon set scores higher after activation; PLAGE gives no direction", all(vapply(gv50[1:3], function(x) x$table$Direction[x$table$ID == "ISG"] == "Up", NA)) && all(gv50$plage$table$Direction == "not defined")) }
+  check("figures of the set tests are drawn", { p <- list(make_settest_barplot(st50$camera, cutoff = 1), make_barcode_plot(st50$camera, "ISG")); f <- tempfile(fileext = ".png"); for (q in p) export_plot(q, f, "png", 7, 5, 60); file.size(f) > 2000 }) }
+
+pw50 <- { set.seed(5); lapply(1:6, function(i) { g <- paste0("ENTREZID:", sample(1:400, 25)); e <- unique(data.frame(from = sample(25, 45, TRUE), to = sample(25, 45, TRUE), rel = sample(c("activation", "inhibition", "expression", "phosphorylation", "activation_phosphorylation"), 45, TRUE))); e <- e[e$from != e$to, ]
+  list(title = paste("P", i), nodes = g, from = e$from, to = e$to, rel = e$rel) }) }
+de50 <- { set.seed(6); stats::setNames(stats::rnorm(90), sample(1:400, 90)) }; sp50 <- spia_core(de50, as.character(1:400), pw50, nB = 200)
+check("SPIA scores a small pathway as the published formula does", { g <- paste0("ENTREZID:", 1:3); de <- c("1" = 2, "2" = 1, "3" = -1); set.seed(2); r <- spia_core(c(de, stats::setNames(stats::rnorm(40), 11:50)), as.character(1:100), list(list(title = "T", nodes = g, from = c(1L, 1L), to = c(2L, 3L), rel = c("activation", "inhibition"))), nB = 100)
+  nrow(r) == 1 && r$NDE == 3 && r$pSize == 3 && near(r$pNDE, stats::phyper(2, 3, 97, 43, lower.tail = FALSE)) && r$Status %in% c("Activated", "Inhibited") })
+if (has("SPIA")) check("SPIA equals the SPIA package", { rel <- c("activation", "compound", "binding/association", "expression", "inhibition", "activation_phosphorylation", "phosphorylation", "inhibition_phosphorylation", "inhibition_dephosphorylation", "dissociation", "dephosphorylation",
+    "activation_dephosphorylation", "state change", "activation_indirect effect", "inhibition_ubiquination", "ubiquination", "expression_indirect effect", "inhibition_indirect effect", "repression", "dissociation_phosphorylation", "indirect effect_phosphorylation", "activation_binding/association",
+    "indirect effect", "activation_compound", "activation_ubiquination")
+  path.info <- lapply(pw50, function(p) c(lapply(stats::setNames(rel, rel), function(k) { m <- matrix(0, 25, 25, dimnames = list(p$nodes, p$nodes)); m[cbind(p$from, p$to)[p$rel == k, , drop = FALSE]] <- 1; m }), list(title = p$title, nodes = p$nodes, NumberOfReactions = 0)))
+  names(path.info) <- vapply(pw50, `[[`, "", "title"); dir <- tempfile(); dir.create(dir); save(path.info, file = file.path(dir, "toySPIA.RData")); utils::capture.output(r <- SPIA::spia(stats::setNames(de50, paste0("ENTREZID:", names(de50))), paste0("ENTREZID:", 1:400), organism = "toy", data.dir = paste0(dir, "/"), nB = 200))
+  r <- r[match(sp50$Name, r$Name), ]; nrow(sp50) >= 4 && near(sp50$pNDE, r$pNDE) && near(sp50$tA, r$tA, 1e-6) && near(sp50$pPERT, r$pPERT, 1e-6) && near(sp50$pG, r$pG, 1e-6) })
+
+if (has("clusterProfiler", "fgsea")) {
+  cmp50 <- run_compare(list(A = x50, B = standardise_de_table(limma_raw)$data), "CUSTOM", "ora", min_size = 2, custom = own50); cmg50 <- run_compare(list(A = x50, B = standardise_de_table(limma_raw)$data), "CUSTOM", "gsea", min_size = 2, custom = own50)
+  check("the comparison of several tables equals the single tests", { up <- cl50$gene_id[cl50$status == "Up"]; a <- as.data.frame(run_enrichment(up, bg50$ids, "CUSTOM", 1, 1, map50, min_size = 2, custom = own50)); t <- cmp50$table
+    near(t$pvalue[t$Comparison == "A" & t$Direction == "Up" & t$ID == "ISG"], a["ISG", "pvalue"], 1e-30) && setequal(unique(t$Comparison), c("A", "B")) && all(cmg50$table$Direction[cmg50$table$ID == "ISG"] == "Up") })
+  check("comparison figures and tables are written", { f <- tempfile(fileext = ".png"); export_plot(make_compare_dotplot(cmp50), f, "png", 7, 5, 60); z <- tempfile(fileext = ".zip"); write_compare_bundle(cmp50, z)
+    file.size(f) > 2000 && all(c("all_comparisons.csv", "wide_table.csv", "significant_genes.csv", "SETTINGS.txt") %in% utils::unzip(z, list = TRUE)$Name) }) }
+check("the UpSet plot counts genes that are in exactly the marked lists", { p <- make_upset_plot(list(A = letters[1:6], B = letters[4:9], C = "z")); f <- tempfile(fileext = ".png"); export_plot(p, f, "png", 7, 5, 60); dd <- unlist(lapply(if (inherits(p, "patchwork")) p$patches$plots else list(p), function(q) if (is.data.frame(q$data)) q$data$n))
+  file.size(f) > 2000 && (is.null(dd) || all(c(3, 1) %in% dd)) })
+check("a STRING answer is read into nodes and edges", { fake <- function(base, method, params = NULL) switch(method, version = data.frame(string_version = "12.5", stable_address = "https://version-12-5.string-db.org"),
+    get_string_ids = data.frame(queryItem = c("MX1", "OAS1", "TP53"), preferredName = c("MX1", "OAS1", "TP53"), stringId = paste0("9606.P", 1:3)),
+    network = data.frame(preferredName_A = c("MX1", "OAS1"), preferredName_B = c("OAS1", "MX1"), score = c(.99, .99), escore = 0, dscore = .9, tscore = .9, ascore = .8), ppi_enrichment = data.frame(p_value = 1e-4, expected_number_of_edges = 0))
+  r <- run_string(c("MX1", "OAS1", "TP53", "NOPE"), c(MX1 = 3), organism_info("human"), call = fake); nrow(r$edges) == 1 && identical(r$nodes$Partners, c(1L, 1L, 0L)) && r$missing == "NOPE" && r$version == "STRING 12.5" && inherits(make_string_plot(r), "ggplot") })
+if (has("org.Hs.eg.db", "AnnotationDbi")) check("gene ids are converted, also from a mixed list", { r <- convert_gene_ids(c("ENSG00000141510.18", "MX1", "NOTAGENE"), organism_info("human")); g <- r[r$Input != "NOTAGENE", ]; all(c("TP53", "MX1") %in% g[["Gene symbol"]]) && r$Status[r$Input == "NOTAGENE"] == "not found" })
+if (has("babelgene")) check("orthologs are found and human sets can be used for mouse", { r <- convert_orthologs(c("Trp53", "ENSMUSG00000026104", "NOPE"), organism_info("mouse")); s <- sets_to_organism(list(A = c("TP53", "STAT1", "MX1")), organism_info("mouse")); identical(r[["Human symbol"]], c("TP53", "STAT1")) && all(c("Trp53", "Stat1") %in% s$A) })
+
+check("custom contrasts are read as weights that add up to 0", { w <- parse_contrast("(A + B)/2 - C", c("A", "B", "C")); e <- function(f) tryCatch({ parse_contrast(f, c("A", "B", "C", "24 h")); "" }, error = conditionMessage)
+  identical(unname(w[c("A", "B", "C")]), c(.5, .5, -1)) && near(parse_contrast("`24 h` - A", c("A", "24 h"))[["24 h"]], 1) && grepl("add up to 0", e("A + B - C")) && grepl("not a group", e("A - D")) && nzchar(e("A * B")) && nzchar(e("system('ls')")) && nzchar(e("")) && nzchar(e("(A - B")) })
+if (has("limma", "edgeR")) check("a custom contrast equals limma's makeContrasts", { set.seed(4); g <- factor(rep(c("A", "B", "C"), each = 3)); m <- matrix(stats::rnbinom(9000, mu = 100, size = 10), 1000, dimnames = list(paste0("g", 1:1000), paste0("s", 1:9))); m[1:50, 1:6] <- m[1:50, 1:6] * 4L
+  r <- run_de_analysis(m, data.frame(sample = colnames(m), group = as.character(g)), colnames(m), "group", contrasts = data.frame(id = "x", variable = "group", reference = CUSTOM_CONTRAST, target = "(A + B)/2 - C"), engine = "limma")$results[[1]]
+  D <- stats::model.matrix(~ 0 + g); colnames(D) <- levels(g); y <- edgeR::DGEList(m[r$gene_id, ]); y <- edgeR::calcNormFactors(y); f <- limma::eBayes(limma::contrasts.fit(limma::lmFit(limma::voom(y, D), D), limma::makeContrasts((A + B)/2 - C, levels = D)))
+  stats::cor(r$log2FoldChange, f$coefficients[, 1]) > .99999 && mean(r$padj[r$gene_id %in% paste0("g", 1:50)] < .05) > .95 })
+
+hp <- read_glossary(); hr <- read_references()
+check("every help entry has a short text, a definition, an example and a caution, and its papers exist", length(hp) > 140 && !anyDuplicated(names(hp)) && all(vapply(hp, function(x) all(nzchar(c(x$title, x$s, x$d, x$e, x$w))) && x$group %in% GLOSSARY_GROUPS, NA)) &&
+  all(unlist(lapply(hp, `[[`, "r")) %in% hr$key) && !anyDuplicated(hr$key) && all(grepl("^10\\.[0-9]+/", hr$doi)) && all(nchar(vapply(hp, `[[`, "", "s")) < 260))
+check("no control and no label is explained twice", !anyDuplicated(unlist(lapply(hp, `[[`, "i"))) && !anyDuplicated(tolower(unlist(lapply(hp, `[[`, "t")))))
+check("the help reaches the page as valid JSON", { j <- jsonlite::fromJSON(help_json(), simplifyVector = FALSE); length(j$terms) == length(hp) && j$inputs$padj_cutoff == "padj" && j$text[["generatio"]] == "generatio" && length(j$suffix) > 20 })
+if (has("shiny", "DT", "shinyjs", "colourpicker", "shinythemes")) check("every control of the app has an explanation", { e <- new.env(); app <- suppressPackageStartupMessages(source(file.path(root, "app.R"), chdir = TRUE, local = e)); u <- as.character(e$dex$app_ui())
+  id <- unique(unlist(regmatches(u, gregexpr('(?<=<(?:input|select|textarea) id=")[^"]+', u, perl = TRUE)))); id <- c(id, unique(unlist(regmatches(u, gregexpr('(?<=<select class="shiny-input-select" id=")[^"]+|(?<=<div id=")[^"]+(?=" class="form-group shiny-input-(?:radio|checkbox)group)', u, perl = TRUE)))))
+  k <- unlist(lapply(hp, `[[`, "i")); suf <- sub("^\\*", "", k[startsWith(k, "*")]); miss <- id[!id %in% k & !vapply(id, function(z) any(endsWith(z, suf)), NA)]; miss <- setdiff(miss, "dex-search"); if (length(miss)) cat("not explained:", miss, "\n"); length(id) > 300 && !length(miss) })
 
 # runApp() would otherwise source R/*.R alphabetically before app.R, and
 # annotation_sources.R needs organisms.R first.

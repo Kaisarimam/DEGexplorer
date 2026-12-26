@@ -659,6 +659,23 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     } else add_contrasts(input$a_target, input$a_ref)
   })
 
+  # A formula of group means, such as (drugA + drugB)/2 - control.
+  observeEvent(input$a_add_custom, {
+    f <- trimws(input$a_custom %||% ""); lv <- main_levels()
+    w <- tryCatch(parse_contrast(f, lv), error = function(e) e)
+    if (inherits(w, "error")) { showNotification(conditionMessage(w), type = "error", duration = 12); return() }
+    nm <- trimws(input$a_custom_name %||% ""); id <- make.names(if (nzchar(nm)) nm else paste0(input$a_main, "_", gsub("^_|_$", "", gsub("[^[:alnum:]]+", "_", f))))
+    if (id %in% av$contrasts$id) { showNotification("That comparison is already in the list.", type = "warning"); return() }
+    av$contrasts <- rbind(av$contrasts, data.frame(id = id, variable = input$a_main, reference = CUSTOM_CONTRAST, target = f, stringsAsFactors = FALSE))
+    showNotification(paste("Added. Weights:", paste(sprintf("%s %s", names(w)[w != 0], format(round(w[w != 0], 3))), collapse = ", ")), type = "message")
+    updateTextInput(session, "a_custom", value = ""); updateTextInput(session, "a_custom_name", value = "")
+  })
+  output$a_custom_help <- renderUI({
+    lv <- main_levels(); if (length(lv) < 3) return(helpText("Useful with three or more groups."))
+    helpText(style = "font-size:.88em", "Groups: ", tags$code(paste(lv, collapse = ", ")), ". Example: ", tags$code(sprintf("(%s + %s)/2 - %s", lv[2], lv[3], lv[1])),
+             " asks whether the average of the first two differs from the third. Put names with spaces or signs between backticks.")
+  })
+
   observeEvent(input$a_all_vs_ref, {
     req(nzchar(main_var()))
     if (design() == "groups") { req(input$a_ref); add_contrasts(setdiff(main_levels(), input$a_ref), input$a_ref); return() }
@@ -703,7 +720,8 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     ck <- if (is.null(model_spec())) validate_design(av$sheet, included(), input$a_main, covars(), av$types, av$contrasts) else
       validate_model_design(model_sheet(), included(), model_spec(), model_types(), cur_contrasts())
     ck$errors <- c(ck$errors, engine_design_errors(input$a_engine %||% "deseq2", covars(), model_types(),
-                                                   analysis_options()))
+                                                   analysis_options()),
+                   if (is.null(model_spec())) custom_contrast_errors(input$a_engine %||% "deseq2", av$contrasts, analysis_options()))
     if (identical(level(), "dtu")) {
       e <- input$a_engine %||% "edger_dtu"
       if (!is_dtu_engine(e)) ck$errors <- c(ck$errors, "Choose a transcript-usage method.")
@@ -931,7 +949,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     meta <- res$sheet
     meta[] <- lapply(meta, as.character)
     cr <- res$contrasts[res$contrasts$id == id, ]
-    groups <- c(cr$reference, cr$target)
+    groups <- if (is_custom_contrast(cr)) NULL else c(cr$reference, cr$target)
     if (is.null(res$spec)) {
       if (res$main != "condition") meta$condition <- meta[[res$main]]
     } else {
@@ -949,7 +967,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
                        annotated = !is.null(ann), filtered = FALSE,
                        label = rv$de_pipeline, notes = character(0))
     rv$gene_ann <- ann
-    rv$universe_ids <- res$kept
+    rv$universe_ids <- NULL   # the table holds every tested gene
     rv$counts <- av$counts[, samples, drop = FALSE]; rv$counts_ann <- av$counts_ann
     rv$lengths <- lengths_for_explorer(); rv$norm_supplied <- res$transformed
     rv$meta <- meta; rv$loaded <- TRUE
@@ -958,9 +976,9 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
       "Loaded comparison %s from the Analysis tab: %s %s tested; %s matrix loaded for PCA and heatmaps.",
       id, format(nrow(df), big.mark = ","), if (tx) "transcripts" else "genes", res$transform_label))
     reset_enrichment(res$run_at)
-    rv$spec <- res$spec; rv$run_results <- res$results; rv$cmp_groups <- groups
+    rv$spec <- res$spec; rv$run_results <- res$results; rv$cmp_groups <- groups; rv$run <- res; rv$run_cmp <- id
     rv$norm_label <- paste(res$transform_label, "values from the analysis")
-    rv$cmp_label <- if (is.null(res$spec)) sprintf("%s vs %s%s", cr$target, cr$reference, if (isTRUE(res$level == "dtu")) ", transcript usage" else "") else
+    rv$cmp_label <- if (is.null(res$spec)) paste0(comparison_label(cr), if (isTRUE(res$level == "dtu")) ", transcript usage" else "") else
       contrast_question(cr, res$spec)
     rv$lfc_label <- if (isTRUE(res$level == "dtu")) "log2 change in transcript usage" else if (is.null(res$spec) || cr$kind == "within") NULL else
       if (cr$kind == "interaction") "Difference in log2 fold change" else "Largest fitted log2 change"

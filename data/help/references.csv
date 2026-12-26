@@ -1,0 +1,105 @@
+key,authors,year,title,journal,doi
+agrawal2024,Agrawal et al.,2024,WikiPathways 2024: next generation pathway database,Nucleic Acids Research,10.1093/nar/gkad960
+anders2012,Anders et al.,2012,Detecting differential usage of exons from RNA-seq data,Genome Research,10.1101/gr.133744.111
+ashburner2000,Ashburner et al.,2000,Gene Ontology: tool for the unification of biology,Nature Genetics,10.1038/75556
+baldoni2024,Baldoni et al.,2024,Dividing out quantification uncertainty allows efficient assessment of differential transcript expression with edgeR,Nucleic Acids Research,10.1093/nar/gkad1167
+baldoni2025,Baldoni et al.,2025,Dividing out quantification uncertainty enables assessment of differential transcript usage with limma and edgeR,Nucleic Acids Research,10.1093/nar/gkaf1305
+barabasi2004,Barabási and Oltvai,2004,Network biology: understanding the cell's functional organization,Nature Reviews Genetics,10.1038/nrg1272
+barbie2009,Barbie et al.,2009,Systematic RNA interference reveals that oncogenic KRAS-driven cancers require TBK1,Nature,10.1038/nature08460
+bartel2018,Bartel,2018,Metazoan MicroRNAs,Cell,10.1016/j.cell.2018.03.006
+benjamini1995,Benjamini and Hochberg,1995,Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing,Journal of the Royal Statistical Society Series B: Statistical Methodology,10.1111/j.2517-6161.1995.tb02031.x
+benjamini2001,Benjamini and Yekutieli,2001,The control of the false discovery rate in multiple testing under dependency,The Annals of Statistics,10.1214/aos/1013699998
+bourgon2010,Bourgon et al.,2010,Independent filtering increases detection power for high-throughput experiments,Proceedings of the National Academy of Sciences,10.1073/pnas.0914005107
+castanza2023,Castanza et al.,2023,Extending support for mouse data in the Molecular Signatures Database (MSigDB),Nature Methods,10.1038/s41592-023-02014-7
+chen2020,Chen and Wang,2020,miRDB: an online database for prediction of functional microRNA targets,Nucleic Acids Research,10.1093/nar/gkz757
+chen2025,Chen et al.,2025,edgeR v4: powerful differential analysis of sequencing data with expanded functionality and improved support for small counts and larger datasets,Nucleic Acids Research,10.1093/nar/gkaf018
+chou2018,Chou et al.,2018,miRTarBase update 2018: a resource for experimentally validated microRNA-target interactions,Nucleic Acids Research,10.1093/nar/gkx1067
+conesa2016,Conesa et al.,2016,A survey of best practices for RNA-seq data analysis,Genome Biology,10.1186/s13059-016-0881-8
+conway2017,Conway et al.,2017,UpSetR: an R package for the visualization of intersecting sets and their properties,Bioinformatics,10.1093/bioinformatics/btx364
+cui2003,Cui and Churchill,2003,Statistical tests for differential expression in cDNA microarray experiments,Genome Biology,10.1186/gb-2003-4-4-210
+dhaeseleer2005,D'haeseleer,2005,How does gene expression clustering work?,Nature Biotechnology,10.1038/nbt1205-1499
+draghici2007,Draghici et al.,2007,A systems biology approach for pathway level analysis,Genome Research,10.1101/gr.6202607
+eisen1998,Eisen et al.,1998,Cluster analysis and display of genome-wide expression patterns,Proceedings of the National Academy of Sciences,10.1073/pnas.95.25.14863
+frankish2023,Frankish et al.,2023,GENCODE: reference annotation for the human and mouse genomes in 2023,Nucleic Acids Research,10.1093/nar/gkac1071
+franzen2019,Franzén et al.,2019,PanglaoDB: a web server for exploration of mouse and human single-cell RNA sequencing data,Database,10.1093/database/baz046
+gargano2024,Gargano et al.,2024,The Human Phenotype Ontology in 2024: phenotypes around the world,Nucleic Acids Research,10.1093/nar/gkad1005
+gaudet2017,Gaudet and Dessimoz,2017,"Gene Ontology: Pitfalls, Biases, and Remedies",Methods in Molecular Biology,10.1007/978-1-4939-3743-1_14
+geistlinger2021,Geistlinger et al.,2021,Toward a gold standard for benchmarking gene set enrichment analysis,Briefings in Bioinformatics,10.1093/bib/bbz158
+gilis2021,Gilis et al.,2021,satuRn: Scalable analysis of differential transcript usage for bulk and single-cell RNA-sequencing applications,F1000Research,10.12688/f1000research.51749.2
+go2023,The Gene Ontology Consortium,2023,The Gene Ontology knowledgebase in 2023,Genetics,10.1093/genetics/iyad031
+godec2016,Godec et al.,2016,Compendium of Immune Signatures Identifies Conserved and Species-Specific Biology in Response to Inflammation,Immunity,10.1016/j.immuni.2015.12.006
+goeman2007,Goeman and Bühlmann,2007,Analyzing gene expression data in terms of gene sets: methodological issues,Bioinformatics,10.1093/bioinformatics/btm051
+grissa2022,Grissa et al.,2022,Diseases 2.0: a weekly updated database of disease–gene associations from text mining and data integration,Database,10.1093/database/baac019
+gtex2020,The GTEx Consortium,2020,The GTEx Consortium atlas of genetic regulatory effects across human tissues,Science,10.1126/science.aaz1776
+han2018,Han et al.,2018,TRRUST v2: an expanded reference database of human and mouse transcriptional regulatory interactions,Nucleic Acids Research,10.1093/nar/gkx1013
+hanzelmann2013,Hänzelmann et al.,2013,GSVA: gene set variation analysis for microarray and RNA-Seq data,BMC Bioinformatics,10.1186/1471-2105-14-7
+hu2023,Hu et al.,2023,CellMarker 2.0: an updated database of manually curated cell markers in human/mouse and web tools based on scRNA-seq data,Nucleic Acids Research,10.1093/nar/gkac947
+jolliffe2016,Jolliffe and Cadima,2016,Principal component analysis: a review and recent developments,Philosophical Transactions of the Royal Society A,10.1098/rsta.2015.0202
+kanehisa2025,Kanehisa et al.,2025,KEGG: biological systems database as a model of the real world,Nucleic Acids Research,10.1093/nar/gkae909
+keenan2019,Keenan et al.,2019,ChEA3: transcription factor enrichment analysis by orthogonal omics integration,Nucleic Acids Research,10.1093/nar/gkz446
+khatri2012,Khatri et al.,2012,Ten Years of Pathway Analysis: Current Approaches and Outstanding Challenges,PLOS Computational Biology,10.1371/journal.pcbi.1002375
+kolmykov2021,Kolmykov et al.,2021,GTRD: an integrated view of transcription regulation,Nucleic Acids Research,10.1093/nar/gkaa1057
+korotkevich2021,Korotkevich et al.,2021,Fast gene set enrichment analysis,bioRxiv,10.1101/060012
+kuleshov2016,Kuleshov et al.,2016,Enrichr: a comprehensive gene set enrichment analysis web server 2016 update,Nucleic Acids Research,10.1093/nar/gkw377
+lachmann2018,Lachmann et al.,2018,Massive mining of publicly available RNA-seq data from human and mouse,Nature Communications,10.1038/s41467-018-03751-6
+lamb2006,Lamb et al.,2006,"The Connectivity Map: Using Gene-Expression Signatures to Connect Small Molecules, Genes, and Disease",Science,10.1126/science.1132939
+lambert2018,Lambert et al.,2018,The Human Transcription Factors,Cell,10.1016/j.cell.2018.01.029
+langfelder2008,Langfelder and Horvath,2008,WGCNA: an R package for weighted correlation network analysis,BMC Bioinformatics,10.1186/1471-2105-9-559
+law2014,Law et al.,2014,voom: precision weights unlock linear model analysis tools for RNA-seq read counts,Genome Biology,10.1186/gb-2014-15-2-r29
+law2020,Law et al.,2020,A guide to creating design matrices for gene expression experiments,F1000Research,10.12688/f1000research.27893.1
+lee2008,Lee et al.,2008,Inferring Pathway Activity toward Precise Disease Classification,PLOS Computational Biology,10.1371/journal.pcbi.1000217
+leek2010,Leek et al.,2010,Tackling the widespread and critical impact of batch effects in high-throughput data,Nature Reviews Genetics,10.1038/nrg2825
+leng2013,Leng et al.,2013,EBSeq: an empirical Bayes hierarchical model for inference in RNA-seq experiments,Bioinformatics,10.1093/bioinformatics/btt087
+lex2014,Lex et al.,2014,UpSet: Visualization of Intersecting Sets,IEEE Transactions on Visualization and Computer Graphics,10.1109/TVCG.2014.2346248
+li2010,Li et al.,2010,RNA-Seq gene expression estimation with read mapping uncertainty,Bioinformatics,10.1093/bioinformatics/btp692
+li2022,Li et al.,2022,Exaggerated false positives by popular differential expression methods when analyzing human population samples,Genome Biology,10.1186/s13059-022-02648-4
+liberzon2011,Liberzon et al.,2011,Molecular signatures database (MSigDB) 3.0,Bioinformatics,10.1093/bioinformatics/btr260
+liberzon2015,Liberzon et al.,2015,The Molecular Signatures Database Hallmark Gene Set Collection,Cell Systems,10.1016/j.cels.2015.12.004
+liu2015,Liu et al.,2015,Why weight? Modelling sample and observational level variability improves power in RNA-seq analyses,Nucleic Acids Research,10.1093/nar/gkv412
+love2014,Love et al.,2014,Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2,Genome Biology,10.1186/s13059-014-0550-8
+love2018,Love et al.,2018,Swimming downstream: statistical analysis of differential transcript usage following Salmon quantification,F1000Research,10.12688/f1000research.15398.3
+luo2013,Luo and Brouwer,2013,Pathview: an R/Bioconductor package for pathway-based data integration and visualization,Bioinformatics,10.1093/bioinformatics/btt285
+mccarthy2009,McCarthy and Smyth,2009,Testing significance relative to a fold-change threshold is a TREAT,Bioinformatics,10.1093/bioinformatics/btp053
+merico2010,Merico et al.,2010,Enrichment Map: A Network-Based Method for Gene-Set Enrichment Visualization and Interpretation,PLOS ONE,10.1371/journal.pone.0013984
+milacic2024,Milacic et al.,2024,The Reactome Pathway Knowledgebase 2024,Nucleic Acids Research,10.1093/nar/gkad1025
+nowicka2016,Nowicka and Robinson,2016,DRIMSeq: a Dirichlet-multinomial framework for multivariate count outcomes in genomics,F1000Research,10.12688/f1000research.8900.2
+nygaard2016,Nygaard et al.,2016,Methods that remove batch effects while retaining group differences may lead to exaggerated confidence in downstream analyses,Biostatistics,10.1093/biostatistics/kxv027
+patro2017,Patro et al.,2017,Salmon provides fast and bias-aware quantification of transcript expression,Nature Methods,10.1038/nmeth.4197
+pinero2020,Piñero et al.,2020,The DisGeNET knowledge platform for disease genomics: 2019 update,Nucleic Acids Research,10.1093/nar/gkz1021
+reimand2019,Reimand et al.,2019,"Pathway enrichment analysis and visualization of omics data using g:Profiler, GSEA, Cytoscape and EnrichmentMap",Nature Protocols,10.1038/s41596-018-0103-9
+ringner2008,Ringnér,2008,What is principal component analysis?,Nature Biotechnology,10.1038/nbt0308-303
+ritchie2015,Ritchie et al.,2015,limma powers differential expression analyses for RNA-sequencing and microarray studies,Nucleic Acids Research,10.1093/nar/gkv007
+robinson2010,Robinson et al.,2010,edgeR: a Bioconductor package for differential expression analysis of digital gene expression data,Bioinformatics,10.1093/bioinformatics/btp616
+robinson2010tmm,Robinson and Oshlack,2010,A scaling normalization method for differential expression analysis of RNA-seq data,Genome Biology,10.1186/gb-2010-11-3-r25
+rousseeuw1987,Rousseeuw,1987,Silhouettes: A graphical aid to the interpretation and validation of cluster analysis,Journal of Computational and Applied Mathematics,10.1016/0377-0427(87)90125-7
+schaefer2009,Schaefer et al.,2009,PID: the Pathway Interaction Database,Nucleic Acids Research,10.1093/nar/gkn653
+schriml2022,Schriml et al.,2022,The Human Disease Ontology 2022 update,Nucleic Acids Research,10.1093/nar/gkab1063
+schurch2016,Schurch et al.,2016,How many biological replicates are needed in an RNA-seq experiment and which differential expression tool should you use?,RNA,10.1261/rna.053959.115
+smyth2005,Smyth et al.,2005,Use of within-array replicate spots for assessing differential expression in microarray experiments,Bioinformatics,10.1093/bioinformatics/bti270
+sollis2023,Sollis et al.,2023,The NHGRI-EBI GWAS Catalog: knowledgebase and deposition resource,Nucleic Acids Research,10.1093/nar/gkac1010
+soneson2015,Soneson et al.,2015,Differential analyses for RNA-seq: transcript-level estimates improve gene-level inferences,F1000Research,10.12688/f1000research.7563.2
+stephens2017,Stephens,2017,False discovery rates: a new deal,Biostatistics,10.1093/biostatistics/kxw041
+subramanian2005,Subramanian et al.,2005,Gene set enrichment analysis: A knowledge-based approach for interpreting genome-wide expression profiles,Proceedings of the National Academy of Sciences,10.1073/pnas.0506580102
+subramanian2017,Subramanian et al.,2017,"A Next Generation Connectivity Map: L1000 Platform and the First 1,000,000 Profiles",Cell,10.1016/j.cell.2017.10.049
+szklarczyk2025,Szklarczyk et al.,2025,The STRING database in 2025: protein networks with directionality of regulation,Nucleic Acids Research,10.1093/nar/gkae1113
+tarca2009,Tarca et al.,2009,A novel signaling pathway impact analysis,Bioinformatics,10.1093/bioinformatics/btn577
+thomas2022,Thomas et al.,2022,PANTHER: Making genome‐scale phylogenetics accessible to all,Protein Science,10.1002/pro.4218
+timmons2015,Timmons et al.,2015,Multiple sources of bias confound functional enrichment analysis of global -omics data,Genome Biology,10.1186/s13059-015-0761-7
+tomfohr2005,Tomfohr et al.,2005,Pathway level analysis of gene expression using singular value decomposition,BMC Bioinformatics,10.1186/1471-2105-6-225
+vandenberge2017,Van den Berge et al.,2017,stageR: a general stage-wise method for controlling the gene-level false discovery rate in differential expression and differential transcript usage,Genome Biology,10.1186/s13059-017-1277-0
+vitting2019,Vitting-Seerup and Sandelin,2019,IsoformSwitchAnalyzeR: analysis of changes in genome-wide patterns of alternative splicing and its functional consequences,Bioinformatics,10.1093/bioinformatics/btz247
+wagner2012,Wagner et al.,2012,Measurement of mRNA abundance using RNA-seq data: RPKM measure is inconsistent among samples,Theory in Biosciences,10.1007/s12064-012-0162-3
+wijesooriya2022,Wijesooriya et al.,2022,Urgent need for consistent standards in functional enrichment analysis,PLOS Computational Biology,10.1371/journal.pcbi.1009935
+wu2010,Wu et al.,2010,ROAST: rotation gene set tests for complex microarray experiments,Bioinformatics,10.1093/bioinformatics/btq401
+wu2012,Wu and Smyth,2012,Camera: a competitive gene set test accounting for inter-gene correlation,Nucleic Acids Research,10.1093/nar/gks461
+wu2021,Wu et al.,2021,clusterProfiler 4.0: A universal enrichment tool for interpreting omics data,The Innovation,10.1016/j.xinn.2021.100141
+xie2021,Xie et al.,2021,Gene Set Knowledge Discovery with Enrichr,Current Protocols,10.1002/cpz1.90
+xu2024,Xu et al.,2024,Using clusterProfiler to characterize multiomics data,Nature Protocols,10.1038/s41596-024-01020-z
+yates2021,Yates et al.,2021,Updates to HCOP: the HGNC comparison of orthology predictions tool,Briefings in Bioinformatics,10.1093/bib/bbab155
+yoo2015,Yoo et al.,2015,DSigDB: drug signatures database for gene set analysis,Bioinformatics,10.1093/bioinformatics/btv313
+young2010,Young et al.,2010,Gene ontology analysis for RNA-seq: accounting for selection bias,Genome Biology,10.1186/gb-2010-11-2-r14
+yu2015,Yu et al.,2015,DOSE: an R/Bioconductor package for disease ontology semantic and enrichment analysis,Bioinformatics,10.1093/bioinformatics/btu684
+zhang2005,Zhang and Horvath,2005,A General Framework for Weighted Gene Co-Expression Network Analysis,Statistical Applications in Genetics and Molecular Biology,10.2202/1544-6115.1128
+zhang2020,Zhang et al.,2020,ComBat-seq: batch effect adjustment for RNA-seq count data,NAR Genomics and Bioinformatics,10.1093/nargab/lqaa078
+zhao2020,Zhao et al.,2020,Misuse of RPKM or TPM normalization when comparing across samples and sequencing protocols,RNA,10.1261/rna.074922.120
+zhu2019,Zhu et al.,2019,Heavy-tailed prior distributions for sequence count data: removing the noise and preserving large differences,Bioinformatics,10.1093/bioinformatics/bty895

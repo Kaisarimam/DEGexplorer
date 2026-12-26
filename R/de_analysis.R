@@ -66,6 +66,14 @@ engine_design_errors <- function(engine, covariates = character(0), types = list
   err
 }
 
+#' Custom contrasts need a model of all groups at once.
+custom_contrast_errors <- function(engine, contrasts, options = list()) {
+  if (is.null(contrasts) || !nrow(contrasts) || !any(is_custom_contrast(contrasts))) return(character(0))
+  if (!engine %in% c("deseq2", "limma", "edger")) return("Custom contrasts need DESeq2, limma-voom or edgeR on genes or transcripts; this method compares two groups at a time.")
+  if (engine == "deseq2" && identical(options$shrink, "apeglm")) return("apeglm cannot shrink a custom contrast. Choose ashr shrinkage or none.")
+  character(0)
+}
+
 # ---- sample sheet ------------------------------------------------------------
 
 #' A fresh sample sheet from the count-matrix column names.
@@ -115,6 +123,45 @@ design_formula <- function(main, covariates = character(0)) {
 #' Default identifier for a comparison.
 contrast_id <- function(variable, target, reference) {
   make.names(sprintf("%s_%s_vs_%s", variable, target, reference))
+}
+
+# ---- custom contrasts ---------------------------------------------------------------
+# A comparison such as (drugA + drugB)/2 - control is kept in the same table as the
+# others: `target` holds the formula and `reference` this marker.
+CUSTOM_CONTRAST <- "(custom)"
+is_custom_contrast <- function(cr) if (is.null(cr$reference)) FALSE else cr$reference %in% CUSTOM_CONTRAST
+
+#' A comparison in words.
+comparison_label <- function(cr) if (is_custom_contrast(cr)) cr$target else sprintf("%s vs %s", cr$target, cr$reference)
+
+#' Weights of the group means in a contrast formula, e.g. "(A + B)/2 - C".
+#'
+#' Only group names, numbers, + - * / and brackets are read; anything else is refused
+#' before the formula is evaluated.
+#' @return named weights, one per level; they sum to 0
+parse_contrast <- function(formula, levels) {
+  x <- trimws(formula %||% ""); if (!nzchar(x)) stop("Write a contrast such as (A + B)/2 - C.")
+  tok <- character(0); lv <- levels[order(-nchar(levels))]
+  while (nzchar(x <- sub("^[[:space:]]+", "", x))) {
+    q <- regmatches(x, regexpr("^`[^`]*`", x))
+    hit <- if (length(q)) { n <- substr(q, 2, nchar(q) - 1); if (!n %in% levels) stop(sprintf("'%s' is not a group.", n)); n } else {
+      h <- lv[startsWith(x, lv)]   # the longest name that ends where the word ends
+      if (length(h)) h <- h[!grepl("^[[:alnum:]_.]", substring(x, nchar(h) + 1)) | !grepl("[[:alnum:]_.]$", h)]
+      if (length(h)) h[1] else NULL }
+    num <- regmatches(x, regexpr("^[0-9]+(\\.[0-9]+)?|^\\.[0-9]+", x))
+    if (!is.null(hit)) { tok <- c(tok, sprintf("L%d", match(hit, levels))); x <- substring(x, nchar(if (length(q)) q else hit) + 1) }
+    else if (length(num)) { tok <- c(tok, num); x <- substring(x, nchar(num) + 1) }
+    else if (grepl("^[-+*/()]", x)) { tok <- c(tok, substr(x, 1, 1)); x <- substring(x, 2) }
+    else stop(sprintf("'%s' is not a group, a number or one of + - * / ( ). The groups are: %s.", sub("[-+*/() ].*", "", x), paste(levels, collapse = ", ")))
+  }
+  e <- tryCatch(parse(text = paste(tok, collapse = " "))[[1]], error = function(err) stop("The contrast is not complete; check the brackets and signs."))
+  ops <- new.env(parent = emptyenv()); for (o in c("+", "-", "*", "/", "(")) assign(o, get(o, baseenv()), ops)
+  f <- function(v) { r <- tryCatch(eval(e, stats::setNames(as.list(v), sprintf("L%d", seq_along(v))), ops), error = function(err) NA_real_); as.numeric(r) }
+  n <- length(levels); w <- vapply(seq_len(n), function(i) { v <- numeric(n); v[i] <- 1; f(v) }, 0); z <- f(numeric(n)); r <- seq_len(n) * 1.7 - 2
+  if (anyNA(w) || is.na(z) || any(!is.finite(w)) || abs(z) > 1e-9 || abs(f(r) - sum(w * r)) > 1e-6) stop("A contrast adds and subtracts group means, for example (A + B)/2 - C. Groups cannot be multiplied together, and a number cannot stand alone.")
+  if (all(abs(w) < 1e-12)) stop("Everything cancels out in this contrast.")
+  if (abs(sum(w)) > 1e-6) stop(sprintf("The weights must add up to 0, but they add up to %g. Divide by the number of groups on each side, as in (A + B)/2 - C.", round(sum(w), 4)))
+  w[abs(w) < 1e-12] <- 0; stats::setNames(w, levels)
 }
 
 empty_contrasts <- function() {
@@ -197,6 +244,9 @@ validate_design <- function(sheet, included, main, covariates, types, contrasts)
       cr <- contrasts[i, ]
       if (!identical(cr$variable, main)) {
         err <- c(err, sprintf("Comparison '%s' uses '%s', not the main variable '%s'.", cr$id, cr$variable, main))
+      } else if (is_custom_contrast(cr)) {
+        e <- tryCatch({ parse_contrast(cr$target, lv); NULL }, error = function(e) conditionMessage(e))
+        if (!is.null(e)) err <- c(err, sprintf("Comparison '%s': %s", cr$id, e))
       } else if (!all(c(cr$reference, cr$target) %in% lv)) {
         err <- c(err, sprintf("Comparison '%s' uses a level with no included samples.", cr$id))
       } else if (identical(cr$reference, cr$target)) {
@@ -354,7 +404,7 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
   if (model_design) covariates <- setdiff(covariates, c(spec$modifier, spec$time))
   chk <- if (model_design) validate_model_design(sheet, included, spec, types, contrasts) else
     validate_design(sheet, included, main, covariates, types, contrasts)
-  chk$errors <- c(chk$errors, engine_design_errors(engine, covariates, types, options))
+  chk$errors <- c(chk$errors, engine_design_errors(engine, covariates, types, options), if (!model_design) custom_contrast_errors(engine, contrasts, options))
   if (length(chk$errors)) stop(paste(chk$errors, collapse = "\n"))
 
   vars <- if (model_design) unique(c(covariates, spec$modifier, spec$time, main)) else c(covariates, main)
@@ -530,6 +580,14 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
   shrink <- options$shrink %||% "none"
   if (!shrink %in% c("normal", "apeglm", "ashr")) shrink <- "none"
   relevelled <- list()      # apeglm needs a coefficient: refit once per reference level
+  # Every contrast as DESeq2 takes it: c(variable, target, reference), or weights of its coefficients.
+  # The weights add up to 0, so the intercept and the covariates cancel.
+  as_deseq2 <- function(cr) {
+    if (!is_custom_contrast(cr)) return(c(main, cr$target, cr$reference))
+    lv <- levels(dds[[main]]); w <- parse_contrast(cr$target, lv); rn <- DESeq2::resultsNames(dds); v <- numeric(length(rn))
+    for (l in lv[-1]) if (w[[l]] != 0) v[match(.deseq2_coef(dds, main, l, lv[1]), rn)] <- w[[l]]
+    v
+  }
   shrink_one <- function(r, cr) {
     if (shrink == "apeglm") {
       coef <- .deseq2_coef(dds, main, cr$target, cr$reference)
@@ -547,7 +605,7 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
       if (is.null(coef)) stop("Could not find the coefficient for ", cr$id, " for apeglm shrinkage.")
       suppressMessages(DESeq2::lfcShrink(d, coef = coef, res = r, type = "apeglm", quiet = TRUE))
     } else {
-      suppressMessages(DESeq2::lfcShrink(dds, contrast = c(main, cr$target, cr$reference), res = r,
+      suppressMessages(DESeq2::lfcShrink(dds, contrast = as_deseq2(cr), res = r,
                                          type = shrink, quiet = TRUE))
     }
   }
@@ -557,7 +615,7 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
   for (i in seq_len(n)) {
     cr <- contrasts[i, ]
     tick(0.55 + 0.3 * (i - 1) / n, paste("Testing", cr$id))
-    r <- DESeq2::results(dds, contrast = c(main, cr$target, cr$reference),
+    r <- DESeq2::results(dds, contrast = as_deseq2(cr),
                          alpha = options$alpha, lfcThreshold = lfc_thr,
                          independentFiltering = isTRUE(options$independent_filtering),
                          cooksCutoff = isTRUE(options$cooks_cutoff))
@@ -689,6 +747,7 @@ de_result_counts <- function(df, padj_cutoff = 0.05, lfc_cutoff = 1) {
 
 .contrast_vector <- function(dm, reference, target) {
   v <- stats::setNames(numeric(ncol(dm$design)), colnames(dm$design))
+  if (identical(reference, CUSTOM_CONTRAST)) { w <- parse_contrast(target, names(dm$col)); v[dm$col[names(w)]] <- w; return(v) }
   v[dm$col[[target]]] <- 1; v[dm$col[[reference]]] <- -1
   v
 }

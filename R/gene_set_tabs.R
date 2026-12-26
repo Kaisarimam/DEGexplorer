@@ -23,21 +23,23 @@ gsea_sidebar_ui <- function() {
   tagList(
     h4("Gene set enrichment (GSEA)", class = "section"),
     helpText("Ranks every tested gene by its change and asks whether a gene set gathers at the top or the bottom. No cutoff is needed."),
-    selectInput("gs_database", "Gene sets", choices = c(without_kegg(ENRICH_DATABASES), CUSTOM_DATABASE)),
-    conditionalPanel("input.gs_database == 'CUSTOM'",
-      fileInput("gs_gmt", "GMT file", accept = c(".gmt", ".txt")),
-      uiOutput("gs_gmt_note")),
+    selectInput("gs_database", "Gene sets", choices = database_choices()),
     selectInput("gs_rank", "Rank genes by", choices = GSEA_RANKS),
     fluidRow(
       column(6, numericInput("gs_min", "Smallest set", 10, min = 3, max = 200, step = 1)),
-      column(6, numericInput("gs_max", "Largest set", 500, min = 50, max = 5000, step = 50))),
+      column(6, numericInput("gs_max", "Largest set", 500, min = 50, max = 20000, step = 50))),
+    p_adjust_control("gs"),
     actionButton("gs_run", "Run GSEA", class = "btn-primary btn-block"),
     helpText(style = "font-size:.82em", if (kegg_enabled()) "Hallmark and KEGG take seconds; GO biological process can take a minute." else "Hallmark takes seconds; GO biological process can take a minute or two."),
     tags$hr(),
     selectInput("gs_plot", "Figure", choices = GSEA_PLOTS),
-    conditionalPanel("input.gs_plot == 'running'",
+    conditionalPanel("input.gs_plot == 'ridge'",
+      radioButtons("gs_ridge_use", "Show", choices = c("log2 fold changes" = "lfc", "Ranking scores" = "score"), inline = TRUE),
+      checkboxInput("gs_ridge_core", "Leading-edge genes only", FALSE)),
+    conditionalPanel("input.gs_plot == 'pathway'", checkboxInput("gs_heat_core", "Leading-edge genes only", TRUE)),
+    conditionalPanel("input.gs_plot == 'running' || input.gs_plot == 'pathway'",
       selectizeInput("gs_terms", "Gene sets to draw (up to 6)", choices = NULL, multiple = TRUE, options = list(maxItems = 6))),
-    conditionalPanel("input.gs_plot != 'running'",
+    conditionalPanel("input.gs_plot != 'running' && input.gs_plot != 'pathway'",
       numericInput("gs_top", "Sets per direction", 10, min = 1, max = 40)),
     numericInput("gs_cutoff", "Adjusted p \u2264", 0.05, min = 0, max = 1, step = 0.01),
     checkboxInput("gs_independent", "Leave out sets that repeat a more significant one", TRUE),
@@ -58,18 +60,7 @@ gsea_tab_ui <- function() {
     DT::DTOutput("gs_table"))
 }
 
-gsea_server <- function(input, output, session, rv, organism, register_export, collect_style) {
-  gmt <- reactiveVal(NULL)
-  observeEvent(input$gs_gmt, {
-    g <- tryCatch(read_gmt(input$gs_gmt$datapath), error = function(e) e)
-    if (inherits(g, "error")) { showNotification(conditionMessage(g), type = "error", duration = 12); gmt(NULL); return() }
-    gmt(g)
-  })
-  output$gs_gmt_note <- renderUI({
-    g <- gmt(); if (is.null(g)) return(helpText(style = "font-size:.82em", "One set per line: name, description, genes (tab-separated). Works for any organism."))
-    div(class = "note-ok", style = "font-size:.85em", sprintf("%s gene sets, %s genes.", format(length(g), big.mark = ","), format(length(unique(unlist(g))), big.mark = ",")))
-  })
-
+gsea_server <- function(input, output, session, rv, organism, register_export, collect_style, term_heatmap) {
   observeEvent(input$gs_run, {
     req(rv$de)
     miss <- gsea_missing_packages(input$gs_database, organism())
@@ -77,7 +68,7 @@ gsea_server <- function(input, output, session, rv, organism, register_export, c
     if (isTRUE(rv$de_info$filtered)) showNotification("This table lists only significant genes. GSEA needs the full results table, so the result will be misleading.", type = "warning", duration = 15)
     g <- withProgress(message = "Running GSEA", value = 0.3, detail = "reading gene sets and testing",
       tryCatch(run_gsea(rv$de, input$gs_database, input$gs_rank %||% "auto", input$gs_min %||% 10, input$gs_max %||% 500,
-                        symbol_map = enrichment_symbol_map(rv$de), organism = organism(), custom = gmt()), error = function(e) e))
+                        symbol_map = enrichment_symbol_map(rv$de), organism = organism(), custom = rv$gmt, p_adjust = input$gs_padj %||% "BH"), error = function(e) e))
     if (inherits(g, "error")) { showNotification(paste("GSEA failed:", conditionMessage(g)), type = "error", duration = 20); return() }
     g$source <- rv$source_label
     rv$gsea <- g
@@ -100,24 +91,30 @@ gsea_server <- function(input, output, session, rv, organism, register_export, c
     if (is.null(g)) return(tagList(note, if (is.null(note)) div(class = "note-warn", "Choose gene sets in the sidebar and press ", strong("Run GSEA", .noWS = "outside"), ".")))
     n <- g$table$p.adjust <= (input$gs_cutoff %||% 0.05)
     tagList(note, div(class = "note-ok", sprintf("%s: %s genes ranked by %s; %s sets tested, %d up and %d down at adjusted p \u2264 %g. fgsea %s, seed %s.",
-      names(c(ENRICH_DATABASES, CUSTOM_DATABASE))[match(g$database, c(ENRICH_DATABASES, CUSTOM_DATABASE))], format(g$n_ranked, big.mark = ","), g$rank_label, format(nrow(g$table), big.mark = ","),
+      database_label(g$database), format(g$n_ranked, big.mark = ","), g$rank_label, format(nrow(g$table), big.mark = ","),
       sum(n & g$table$NES > 0), sum(n & g$table$NES < 0), input$gs_cutoff %||% 0.05, g$settings$fgsea, g$settings$seed),
-      if (length(g$notes)) tags$ul(style = "margin:6px 0 0 0", lapply(g$notes, tags$li))))
+      tags$ul(style = "margin:6px 0 0 0", lapply(c(g$notes, paste("Database:", g$version)), tags$li))))
   })
 
+  gs_heat <- function(id) {   # expression of one set's genes, leading edge or all
+    g <- rv$gsea; i <- match(id, g$table$ID)
+    ids <- if (isTRUE(input$gs_heat_core)) strsplit(g$table$geneID[i], "/", fixed = TRUE)[[1]] else unname(g$key_to_id[g$sets[[id]]])
+    lb <- collect_labels(input, "gs"); term_heatmap(ids, axis_label(lb$title, g$table$Description[i]), collect_style(input, "gs"))
+  }
   gs_obj <- reactive({
     build_gsea_figure(input$gs_plot %||% "dot", rv$gsea, rv$de, input$gs_terms, input$gs_top %||% 10, input$gs_cutoff %||% 0.05,
-                      isTRUE(input$gs_independent), collect_style(input, "gs"), collect_labels(input, "gs"))
+                      isTRUE(input$gs_independent), collect_style(input, "gs"), collect_labels(input, "gs"),
+                      ridge_use = input$gs_ridge_use %||% "lfc", core_only = isTRUE(input$gs_ridge_core), heat = gs_heat)
   })
   output$gs_plot_ui <- renderUI({
     req(rv$gsea)
-    n <- if (identical(input$gs_plot, "running")) 12 else 2 * (input$gs_top %||% 10)
+    n <- if (input$gs_plot %in% c("running")) 12 else if (input$gs_plot %in% c("upset", "emap", "cnet", "pathway")) 24 else 2 * (input$gs_top %||% 10)
     plotOutput("gs_figure", height = paste0(max(420, min(1400, 160 + 24 * n)), "px"))
   })
   output$gs_figure <- renderPlot({
     o <- tryCatch(gs_obj(), error = function(e) e)
     validate(need(!inherits(o, "error"), if (inherits(o, "error")) conditionMessage(o) else ""))
-    if (inherits(o, "gtable")) { grid::grid.newpage(); grid::grid.draw(o) } else print(o)
+    draw_figure(o)
   })
   register_export("gs", gs_obj, "gsea")
 
@@ -192,7 +189,7 @@ clusters_sidebar_ui <- function() {
       selectInput("cl_split", "Separate lines by", choices = c("(none)" = ""))),
     conditionalPanel("input.cl_plot == 'traits' || input.cl_plot == 'heatmap'", checkboxGroupInput("cl_vars", "Sample variables", choices = NULL)),
     conditionalPanel("input.cl_plot == 'enrich'",
-      selectInput("cl_database", "Database", choices = without_kegg(ENRICH_DATABASES)),
+      selectInput("cl_database", "Database", choices = database_choices()),
       numericInput("cl_terms", "Terms per cluster", 5, min = 1, max = 20),
       actionButton("cl_enrich", "Test every cluster", class = "btn-block")),
     label_controls("cl", ""),
@@ -275,9 +272,9 @@ clusters_server <- function(input, output, session, rv, de_classified, figure_ma
   observeEvent(input$cl_enrich, {
     cl <- rv$clusters; if (is.null(cl)) { showNotification("Find clusters first.", type = "warning"); return() }
     r <- withProgress(message = "Testing each cluster", value = 0, tryCatch(cluster_enrichment(cl,
-      universe = if (cl$method == "wgcna") enrichment_ids(rv$de, names(cl$cluster)) else enrichment_universe(rv$de, rv$universe_ids, rownames(rv$counts)),
+      universe = if (cl$method == "wgcna") enrichment_ids(rv$de, names(cl$cluster)) else enrichment_background(rv$de, "tested", rv$universe_ids, rownames(rv$counts), isTRUE(rv$de_info$filtered))$ids,
       database = input$cl_database, map_ids = function(g) enrichment_ids(rv$de, g), progress = function(f, d) setProgress(value = f, detail = d),
-      symbol_map = enrichment_symbol_map(rv$de), organism = organism()), error = function(e) e))
+      symbol_map = enrichment_symbol_map(rv$de), organism = organism(), custom = rv$gmt), error = function(e) e))
     if (inherits(r, "error")) { fail(r); return() }
     if (is.null(r)) { showNotification("No terms were found.", type = "warning"); return() }
     rv$cl_enrich <- r

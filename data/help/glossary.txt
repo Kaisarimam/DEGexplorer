@@ -1,0 +1,1249 @@
+# Help texts of DEGexplorer. One block per term, separated by a blank line. Edit freely.
+#   @id | Title | Group
+#   s: short text shown on hover          d: definition in simple terms     e: example
+#   w: watch out for                      r: keys of papers in references.csv
+#   i: ids of the controls it explains    t: labels, table headers and menu entries it explains (separated by ;)
+
+@padj | Adjusted p-value | Statistics
+s: The p-value after correcting for testing thousands of genes at once. A cutoff of 0.05 accepts about 5% false positives among the genes you call significant.
+d: Every gene is tested separately. With 20,000 tests, 1,000 genes would reach p < 0.05 by chance alone. The adjustment raises the p-values so that a cutoff on them controls the share of false discoveries in the whole list (the false discovery rate, FDR). DESeq2, edgeR and limma use the Benjamini-Hochberg method.
+e: You call 200 genes at adjusted p ≤ 0.05. About 10 of them (5%) are expected to be false positives, but you cannot tell which ones.
+w: It is not the probability that this one gene is a false positive, and it says nothing about how large the change is. Look at the fold change too.
+r: benjamini1995 love2014
+i: padj_cutoff gs_cutoff st_cutoff gv_cutoff sp_cutoff cc_cutoff
+t: adj. P; padj; adjusted p; adj.P.Val; FDR; adj. P (mixed)
+
+@pvalue | P value | Statistics
+s: How surprising the data would be if the gene did not change at all. Small means hard to explain by chance.
+d: The p-value is the probability of seeing a difference at least this large if there were no real difference between the groups. It comes from comparing the size of the change with the variability between replicates.
+e: A gene with p = 0.001 would show such a difference in 1 of 1,000 experiments in which it does not really change.
+w: With thousands of genes, use the adjusted p-value to decide. A large p-value does not prove that a gene is unchanged; there may be too few replicates to see it.
+r: benjamini1995 schurch2016
+i: e_pvalue_cutoff
+t: P value; pvalue; p-value; P (mixed)
+
+@qvalue | q-value | Statistics
+s: Another estimate of the false discovery rate, usually a little less strict than the Benjamini-Hochberg adjusted p-value.
+d: The q-value of a term is the smallest FDR at which the term would be called significant. It also estimates how many tested terms are truly not enriched, which often makes it smaller than the adjusted p-value.
+e: A GO term with q = 0.08 passes the default cutoff of 0.2 here, provided its adjusted p-value also passes.
+w: clusterProfiler reports a term only when it passes the p-value, the adjusted p-value and the q-value cutoff.
+r: benjamini1995 xu2024
+i: e_qvalue_cutoff
+t: q value; qvalue
+
+@multipletesting | Multiple-testing correction | Statistics
+s: Corrects the p-values for the number of tests. Benjamini-Hochberg suits most studies; Holm and Bonferroni are much stricter.
+d: There are two goals. False discovery rate methods (Benjamini-Hochberg, Benjamini-Yekutieli) limit the share of false positives in your list. Family-wise methods (Holm, Bonferroni) limit the chance of even one false positive, so they find fewer. Benjamini-Yekutieli also holds for any kind of dependence between the tests, at the price of power.
+e: Of 50 Hallmark sets with p = 0.002, Bonferroni gives 0.002 × 50 = 0.1 (not significant). Benjamini-Hochberg gives less when other sets are also significant.
+w: Choose the method before you see the results. "None" is only for looking around, never for reporting.
+r: benjamini1995 benjamini2001 wijesooriya2022
+i: e_padj gs_padj st_padj gv_padj sp_padj cc_padj
+t: Multiple-testing correction
+
+@log2fc | log2 fold change | Statistics
+s: How much expression changes, on a log2 scale. 1 means doubled, -1 means halved, 0 means no change.
+d: The fold change is the expression in the target group divided by the reference group. Taking log2 makes increases and decreases symmetrical: a gene that doubles gets +1 and a gene that halves gets -1.
+e: IFIT1 with log2 fold change 4 is 2 × 2 × 2 × 2 = 16 times higher in the target group.
+w: Genes with very low counts can show large fold changes by chance. Filtering or shrinkage takes care of that. For an interaction, the value is a difference between two log2 fold changes.
+r: love2014 mccarthy2009
+i: lfc_cutoff
+t: log2FoldChange; log2 FC; logFC; log2FC; log2 fold change; Median log2 FC
+
+@basemean | Mean expression (baseMean) | Statistics
+s: The average normalised count of a gene over all samples. Genes with very low values give unreliable fold changes.
+d: Counts are first corrected for sequencing depth and then averaged over every sample, whatever its group.
+e: A gene with a mean of 3 can jump from 2 to 6 reads by chance, which looks like a threefold change. At a mean of 3,000 a threefold change is solid.
+w: It is not corrected for gene length, so it cannot be used to compare different genes with each other.
+r: love2014 bourgon2010
+i: basemean_cutoff
+t: baseMean; AveExpr; Minimum mean expression
+
+@stat | Test statistic | Statistics
+s: The change divided by its uncertainty. Its sign gives the direction, and values far from 0 are more significant.
+d: DESeq2 reports a Wald statistic and limma a moderated t statistic. Both divide the log2 fold change by its standard error. edgeR reports an F statistic or a likelihood ratio, which have no sign.
+e: A log2 fold change of 1 with a standard error of 0.2 gives a statistic of 5, which is strong evidence.
+w: It is the best default for ranking genes in GSEA, because it combines size and certainty.
+r: love2014 ritchie2015
+t: stat; t; Test statistic
+
+@thresholds | Significance thresholds | Statistics
+s: The cutoffs that decide which genes count as significant on every tab: adjusted p, fold change and mean expression.
+d: A gene is "Up" when its adjusted p-value is at or below the cutoff and its log2 fold change is at or above the cutoff, and "Down" when it changes as strongly the other way. The same lists feed the volcano plot, the heatmap, ORA, SPIA and STRING.
+e: Adjusted p ≤ 0.05 and |log2 fold change| ≥ 1 keeps genes that at least double or halve with an FDR of 5%.
+w: Filtering on the fold change after the test does not control the FDR for that size of change. To test for it properly, use "Test against |log2 FC| threshold" on the Analysis tab.
+r: mccarthy2009 love2014
+t: Significance thresholds
+
+@organism | Organism | Data
+s: Tells the app which gene annotation, pathways and gene links to use. Differential expression itself does not depend on it.
+d: The app guesses the organism from the gene ids. It decides which Bioconductor annotation package translates the ids, which KEGG code is used, and which orthologs are used for databases that hold human genes.
+e: Ids that start with ENSMUSG are mouse genes, so org.Mm.eg.db is used for Gene Ontology.
+w: Many databases (Enrichr libraries, most of MSigDB) are built on human genes. For other organisms they are translated by orthology, which loses species-specific genes.
+r: yates2021 castanza2023
+i: organism
+t: Organism
+
+@counts | Raw counts | Data
+s: The number of reads assigned to each gene in each sample, without any normalisation. The statistical methods need these.
+d: An aligner or quantifier (STAR with featureCounts, Salmon, RSEM) reports how many reads belong to each gene. DESeq2, edgeR and limma-voom model these counts directly and correct for sequencing depth themselves.
+e: A gene has 500 reads in a sample with 20 million reads, and 1,000 reads in a sample with 40 million. Expression is the same.
+w: Do not upload TPM, FPKM or log values as counts. Estimated counts with decimals from Salmon or RSEM are fine.
+r: conesa2016 soneson2015
+i: a_counts up_counts
+t: Raw counts; Raw / expected counts; 1. Count matrix
+
+@samplesheet | Sample sheet | Data
+s: A table with one row per sample that says which group, donor or batch the sample belongs to.
+d: The statistical model is built from these columns. Every variable that could change expression should be in it, even when you do not want to test it.
+e: sample, condition, donor: S1, control, D1; S2, treated, D1; S3, control, D2; S4, treated, D2.
+w: If all controls were processed in batch 1 and all treated samples in batch 2, no method can separate the treatment from the batch.
+r: law2020 leek2010
+i: up_meta a_load_sheet
+t: Sample sheet; 3. Sample sheet; 2. Samples and variables
+
+@lengths | Gene lengths and annotation (GTF) | Data
+s: Needed for TPM and FPKM, and for goseq. A GTF file also supplies gene symbols and biotypes.
+d: Longer transcripts produce more reads. To compare different genes, or to correct for this bias, the app needs the length of each gene. It takes it from a table or adds up the exons in a GTF file from Ensembl or GENCODE.
+e: At equal expression, a 10 kb transcript gives about ten times as many reads as a 1 kb transcript.
+w: Use the same annotation release as your alignment, or some gene ids will not match.
+r: young2010 frankish2023 soneson2015
+i: a_annot a_lengths up_annot up_lengths
+
+@engine_deseq2 | DESeq2 | Differential expression
+s: Models counts with a negative binomial distribution and shares information between genes. A solid default for small experiments.
+d: DESeq2 estimates a size factor per sample and a dispersion (variability) per gene. Because three replicates say little about variability, it moderates each gene's dispersion towards genes with similar expression. A Wald test then asks whether the fold change differs from 0.
+e: Three treated against three control samples: DESeq2 tests about 15,000 to 20,000 expressed genes in seconds.
+w: With large population studies (dozens of samples per group), outliers can cause false positives; compare with limma-voom or a rank test.
+r: love2014 schurch2016 li2022
+t: DESeq2
+
+@engine_edger | edgeR | Differential expression
+s: Negative binomial models like DESeq2, with a quasi-likelihood F-test that keeps false positives under control in small studies.
+d: edgeR normalises with TMM and estimates the biological variability of each gene, moderated across genes. The quasi-likelihood F-test also takes into account that the variability itself is uncertain, which makes it stricter and more reliable than the likelihood ratio test.
+e: For two groups of three replicates, choose the quasi-likelihood F-test, which is the default here.
+w: Results differ a little from DESeq2. Genes near the cutoff move in and out; the strong ones agree.
+r: chen2025 robinson2010
+i: a_edger_test
+t: edgeR; edgeR options
+
+@engine_limma | limma-voom | Differential expression
+s: Turns counts into log2 values with a precision weight each, then uses fast linear models. Very flexible for complex designs.
+d: voom learns how the variability depends on the expression level and gives each value a weight. limma then fits a linear model per gene and moderates the variances (empirical Bayes).
+e: 40 samples with donor, sex and batch as covariates run in seconds.
+w: It works best when library sizes are not too different and there are at least three replicates per group.
+r: law2014 ritchie2015
+i: a_limma_voom
+t: limma-voom; limma; limma-voom options
+
+@engine_ebseq | EBSeq | Differential expression
+s: A Bayesian method that gives each gene a probability of being differentially expressed instead of a p-value.
+d: EBSeq compares two groups and reports PPDE, the posterior probability of differential expression. It was designed for isoforms, because it can use a different variability for genes with several isoforms.
+e: PPDE = 0.97 means a 97% probability that the gene changes. This passes the 5% FDR cutoff.
+w: It cannot include covariates such as donor or batch.
+r: leng2013
+t: EBSeq; PPDE; PPEE
+
+@engine | Method (engine) | Differential expression
+s: The statistical package that tests the genes. DESeq2, edgeR and limma-voom are all good choices for bulk RNA-seq.
+d: All of them estimate how variable each gene is between replicates and test whether the groups differ by more than that. They mostly agree on the strongly changing genes.
+e: Run DESeq2 as the main analysis and edgeR as a check. Genes found by both are the safest.
+w: Choose the method before you look at the results. Picking the one with the most hits inflates false positives.
+r: conesa2016 schurch2016
+i: a_engine
+t: Engine
+
+@level | Gene expression, transcript expression, transcript usage | Differential expression
+s: DGE asks whether a gene changes, DTE whether a transcript changes, and DTU whether the mix of a gene's transcripts changes.
+d: A gene can make several transcripts (isoforms). Differential gene expression adds them up. Differential transcript expression tests each one. Differential transcript usage tests the proportions, so it can find a switch between isoforms even when the total does not move.
+e: A gene makes 80% isoform A and 20% B in controls, and 20% A and 80% B after treatment. The total is the same: no DGE, but clear DTU.
+w: Transcript analyses need transcript counts from Salmon, kallisto or RSEM. Short reads often cannot tell isoforms apart, so use the resampling information when you have it.
+r: love2018 baldoni2025 soneson2015
+i: a_level
+t: Gene expression (DGE); Transcript expression (DTE); Transcript usage (DTU); DGE; DTE; DTU
+
+@replicates | Biological replicates | Differential expression
+s: Independent samples of the same group. They are what tells a real difference from normal variation.
+d: A biological replicate comes from another animal, donor or culture. Sequencing the same RNA twice is a technical replicate and adds no information about biological variability.
+e: Three mice per group are three replicates. One mouse split into three tubes is one replicate.
+w: Three per group is the minimum; six or more finds many more of the genes that change. More replicates help more than more reads.
+r: schurch2016 conesa2016
+
+@covariate | Covariates and blocking factors | Differential expression
+s: Other variables that change expression, such as donor, batch or sex. Adding them to the model removes their effect from the comparison.
+d: The model estimates the effect of the covariate and of the treatment at the same time. For paired samples, adding the donor compares each treated sample with the control of the same donor.
+e: Donor 1 always expresses more HLA genes than donor 2. With "donor" as a covariate, this no longer hides the effect of the treatment.
+w: Every covariate costs degrees of freedom. A covariate that matches the groups exactly cannot be separated from them.
+r: law2020 leek2010 nygaard2016
+i: a_covars mdl_cov
+t: Covariates / blocking factors; Covariates; Paired
+
+@design | Experimental design | Differential expression
+s: The question the model answers: compare groups, ask whether an effect differs between groups, or follow a time course.
+d: "Compare groups" tests one group against another. "Interaction" tests whether the effect of one factor depends on another. "Time course" fits a smooth curve over time and tests the whole curve.
+e: Drug and vehicle in wild-type and knockout cells: the interaction asks whether the drug works differently in the knockout.
+w: An interaction needs replicates for every combination, and more of them than a simple comparison.
+r: law2020 love2014
+i: a_design a_main a_modifier a_time
+t: 3. Model and comparisons; Question
+
+@contrast | Contrast (comparison) | Differential expression
+s: Which groups are compared. The fold change is target over reference, so positive means higher in the target.
+d: After one model has been fitted to all samples, each contrast asks one question of it. Using all samples together gives a better estimate of variability than analysing each pair separately.
+e: Target "treated", reference "control": a log2 fold change of 2 means four times higher in treated samples.
+w: Swapping target and reference only flips the sign.
+r: law2020
+i: a_ref a_target mdl_ref mdl_target mdl_cmp cmp_switch a_explore_cmp a_kind
+t: Comparison; Comparison shown; Reference; Target; Reference (denominator); Target (numerator)
+
+@customcontrast | Custom contrast | Differential expression
+s: A comparison of averages of groups, for example (drugA + drugB)/2 - control.
+d: Each group gets a weight, and the weights add up to 0. The test asks whether the weighted sum of the group means differs from 0. This answers questions that no single pair of groups can answer.
+e: (drugA + drugB)/2 - control asks what two drugs have in common. drugA - (drugB + drugC)/2 asks what is special about drug A.
+w: An average can hide opposite effects: a gene that goes up with A and down with B gives 0. Look at the single comparisons too.
+r: law2020 ritchie2015
+i: a_custom
+t: Custom contrast; Custom contrast: combine groups
+
+@interaction | Interaction | Differential expression
+s: Tests whether the effect of one factor is different at each level of another factor.
+d: The value is a difference of differences: the log2 fold change in one group minus the log2 fold change in the other.
+e: A cytokine raises a gene 8 times in wild type (log2 = 3) and 2 times in the knockout (log2 = 1). The interaction is 1 - 3 = -2: the response needs the deleted gene.
+w: "Significant in wild type but not in the knockout" is not evidence of a difference. Only the interaction test answers that.
+r: law2020 love2014
+i: a_level2 a_level_ref
+t: Interaction; Difference between effects
+
+@timecourse | Time course and splines | Differential expression
+s: Expression over time is fitted with a smooth curve, and one test covers all time points.
+d: A natural spline is a flexible curve made of joined pieces. The degrees of freedom set how much it may bend: 1 is a straight line, 3 allows a rise and a fall. The test asks whether the curve is flat, or whether two curves differ.
+e: A gene that peaks at 6 h and is back at 24 h is found by the curve, although 24 h against 0 h shows nothing.
+w: You need at least one more time point than degrees of freedom. The fold change shown is the largest fitted change.
+r: love2014 ritchie2015
+i: a_spline_df a_tc_group
+t: Time course
+
+@filtering | Filtering low counts | Differential expression
+s: Removes genes with too few reads to test. This increases the chance of finding the genes that do change.
+d: Genes with hardly any reads cannot become significant, but they still count in the multiple-testing correction. Removing them without looking at the groups is allowed and gives more discoveries.
+e: Keep genes with at least 10 reads in as many samples as the smallest group has.
+w: Never filter on the difference between the groups before testing; that breaks the statistics.
+r: bourgon2010 chen2025
+i: a_min_abundance a_filter_mode a_min_samples a_min_proportion a_use_cpm a_indep
+t: Filtering
+
+@shrinkage | Fold-change shrinkage | Differential expression
+s: Pulls uncertain fold changes towards 0, so that ranking by fold change shows genes you can trust. P-values do not change.
+d: Genes with low counts or high variability often have extreme fold changes that are mostly noise. Shrinkage (ashr or apeglm) reduces those and leaves well-measured genes alone.
+e: A gene with 2, 0, 1 against 9, 0, 14 reads has a raw log2 fold change near 3. After shrinkage it is close to 0.
+w: Use shrunken values for ranking and plots, and the unshrunken ones when you compare with other studies that did not shrink.
+r: zhu2019 stephens2017
+i: a_shrink
+t: Fold-change shrinkage; log2FoldChange_mle
+
+@dispersion | Dispersion and BCV | Differential expression
+s: How much a gene varies between replicates beyond the randomness of counting reads.
+d: Counting reads alone gives a predictable amount of noise. Real samples vary more. The extra part is the dispersion; its square root is the biological coefficient of variation (BCV).
+e: BCV = 0.2 means that true expression differs by about 20% between replicates, typical for inbred mice. Human donors are often near 0.4.
+w: With few replicates it cannot be estimated for a single gene, so the methods borrow information from all genes.
+r: love2014 robinson2010
+i: a_fit_type a_edger_robust
+t: Dispersion; BCV; Dispersion fit
+
+@treat | Testing against a fold-change threshold | Differential expression
+s: Asks whether the change is larger than a chosen size, not just different from 0.
+d: The normal test asks whether the fold change is 0. This test asks whether it exceeds your threshold, so genes with tiny but consistent changes are no longer significant.
+e: With a threshold of 0.5, a gene with log2 fold change 0.6 ± 0.3 is not significant, because the true value may well be below 0.5.
+w: Use a small threshold such as 0.3 to 0.6. Testing against 1 is very strict and leaves few genes.
+r: mccarthy2009 love2014
+i: a_lfc_threshold a_limma_lfc a_edger_lfc
+
+@randomblock | Random block | Differential expression
+s: Treats donor or batch as a random effect. Useful when not every donor has every condition.
+d: Samples from the same donor resemble each other. limma estimates this similarity once for all genes (duplicateCorrelation) and takes it into account, instead of estimating an effect for every donor.
+e: Some patients gave only a sample before treatment, others only after. A random block still uses them all.
+w: With complete pairs, a fixed covariate is usually the better choice.
+r: smyth2005 law2020
+i: a_limma_block
+t: Random block (duplicateCorrelation)
+
+@sampleweights | Sample quality weights | Differential expression
+s: Gives less weight to samples that disagree with their group, instead of removing them.
+d: limma estimates for each sample how far it is from the pattern of its group and lowers its influence accordingly.
+e: One of four control libraries is partly degraded. Its weight falls to 0.4, so it still adds a little information.
+w: This does not repair a swapped or mislabelled sample. Check those on the PCA plot.
+r: liu2015
+
+@normalisation | Normalisation | Expression values
+s: Makes samples comparable by correcting for sequencing depth and for a few very highly expressed genes.
+d: Dividing by the total number of reads is not enough: if one gene takes up half of the reads in a sample, all others look lower. TMM (edgeR) and median of ratios (DESeq2) assume that most genes do not change and scale the samples accordingly.
+e: In liver, albumin alone can take a large share of the reads. TMM keeps this from making every other gene look down-regulated.
+w: The assumption fails when most genes change in one direction, for example after a global block of transcription. Spike-ins are needed then.
+r: robinson2010tmm love2014 conesa2016
+i: a_norm_method p_norm h_norm cl_norm dl_norm_method s_value ge_method
+t: Normalisation; TMM; Size factor; Expression measure
+
+@cpm | CPM and log2-CPM | Expression values
+s: Counts per million reads: corrects for sequencing depth only. The log2 version is used for plots and scores.
+d: CPM = reads of the gene ÷ total reads × 1,000,000. With TMM, the total is replaced by the effective library size.
+e: 50 reads in a library of 25 million reads is 2 CPM.
+w: Longer genes get more reads, so do not compare the CPM of different genes.
+r: robinson2010tmm law2014
+t: CPM; logCPM; log2-CPM
+
+@tpm | TPM and FPKM | Expression values
+s: Expression values corrected for gene length and depth. Good for showing expression, not for testing it.
+d: FPKM divides the reads by gene length and by library size. TPM does the same in another order, so that every sample adds up to one million. TPM is the share of transcripts that come from a gene.
+e: A gene with TPM 100 makes up 100 of every million transcripts in the sample.
+w: Do not use TPM or FPKM as input for DESeq2 or edgeR. TPM values from different library types (poly-A, ribo-depleted) are not comparable.
+r: wagner2012 zhao2020 li2010
+t: TPM; FPKM; FPKM / RPKM
+
+@vst | VST and rlog | Expression values
+s: Transformed values in which the variability no longer depends on the expression level. Meant for PCA, heatmaps and clustering.
+d: Raw counts of highly expressed genes vary the most in absolute terms, and logs of low counts vary the most in relative terms. The variance-stabilising transformation evens this out, so that no group of genes dominates the picture.
+e: Without it, a PCA mostly shows a few hundred highly expressed genes.
+w: Use the values for figures, not for the differential test.
+r: love2014
+i: a_transform a_blind
+t: VST; rlog; Transform for PCA / heatmaps
+
+@volcano | Volcano plot | Figures
+s: Fold change on the x-axis, significance on the y-axis. The interesting genes are in the upper left and upper right corners.
+d: Each dot is a gene. Right means higher in the target group, left means lower. The higher the dot, the smaller the p-value. The dashed lines are your cutoffs.
+e: A dot at x = 3 and y = 20 is a gene that is 8 times higher, with an adjusted p-value of 10^-20.
+w: Label genes because of the question you asked, not only the most extreme dots.
+r: cui2003
+t: Volcano; Volcano plot
+
+@ma | MA plot | Figures
+s: Mean expression on the x-axis, fold change on the y-axis. Shows whether fold changes depend on the expression level.
+d: Most genes should lie around 0 along the whole x-axis. On the left (low counts) the dots spread out because the values are noisy.
+e: If the cloud bends away from 0 on the right, the normalisation did not work well.
+w: Large fold changes on the far left are usually noise.
+r: love2014 robinson2010tmm
+t: MA; MA plot
+
+@pca | Principal component analysis (PCA) | Figures
+s: Draws samples close together when their expression is similar. The first check of any experiment.
+d: PCA finds the directions in which the samples differ most. PC1 explains the largest share of the variation, PC2 the next largest. The percentages on the axes say how much.
+e: If the samples group by batch instead of treatment along PC1, add the batch to the model.
+w: The distance along PC1 counts more than the same distance along PC2. A treatment that changes few genes may only show on PC3 or later.
+r: ringner2008 jolliffe2016
+i: p_ntop p_pc_x p_pc_y p_scale_genes
+t: PCA; PCA & scree; PC1; Principal component analysis
+
+@scree | Scree plot | Figures
+s: How much of the variation each principal component explains.
+d: The bars fall from left to right. Components before the bend carry structure; the flat tail is mostly noise.
+e: PC1 60%, PC2 15%, PC3 5%: two components show most of what there is to see.
+w: A high PC1 can be a technical effect. Colour the PCA by batch, donor and library size to find out.
+r: ringner2008 jolliffe2016
+i: p_scree_n
+t: Scree plot; Variance explained
+
+@heatmap | Heatmap and z-score | Figures
+s: Genes in rows, samples in columns, colour for expression. With z-scores, each row shows how far a sample is from the gene's own average.
+d: Genes differ a lot in absolute expression, so each row is usually scaled: subtract the mean and divide by the standard deviation. Red then means above this gene's average and blue below it.
+e: A gene with 10, 10, 40, 40 and a gene with 1,000, 1,000, 4,000, 4,000 look the same after scaling.
+w: A heatmap of significant genes always shows a clear pattern, because the genes were chosen for it. It is an illustration, not evidence.
+r: eisen1998
+i: h_scale_rows gv_scale
+t: Heatmap; Row Z-score; Heatmap of scores
+
+@hclust | Hierarchical clustering | Figures
+s: Orders genes or samples in a tree, so that similar ones are next to each other.
+d: The two most similar rows are joined first, then the next most similar, until everything is in one tree (dendrogram). Short branches mean high similarity.
+e: Interferon-stimulated genes end up in one block, because they rise together.
+w: Branches can be flipped at every joint, so neighbours in the picture are not always the most similar.
+r: eisen1998 dhaeseleer2005
+i: h_cluster_rows h_cluster_cols
+t: Cluster genes; Cluster samples
+
+@batch | Batch effect | Expression values
+s: Differences caused by the day, the kit or the sequencing run instead of biology.
+d: For the statistical test, put the batch into the model as a covariate. For figures, limma's removeBatchEffect or ComBat-seq can subtract it, so that the biology becomes visible.
+e: Samples of March and June form two clouds on the PCA plot. After removal they mix, and the treatment separates them.
+w: Do not run the differential test on corrected values: the test would be too confident. The app uses them for figures only.
+r: leek2010 nygaard2016 zhang2020
+i: p_batch h_batch cl_batch p_batch_method h_batch_method cl_batch_method
+t: Batch effect; Remove a batch effect
+
+@kmeans | k-means clusters | Clusters
+s: Sorts genes into k groups with similar profiles across the samples.
+d: You choose the number of clusters k. Each gene goes to the cluster whose average profile it resembles most, and the averages are updated until nothing changes. Profiles are scaled first, so the shape counts and not the level.
+e: With k = 4 in a time course you may get early, late, transient and falling genes.
+w: There is no single correct k. The app starts 25 times with a fixed seed, so the result is stable and repeatable.
+r: dhaeseleer2005 rousseeuw1987
+i: cl_k cl_genes
+t: k-means; Clusters; k-means: genes with the same profile
+
+@silhouette | Choosing k (silhouette width) | Clusters
+s: Measures how well each gene fits its own cluster compared with the next best one. Higher is better.
+d: The value runs from -1 to 1. Near 1, a gene is close to its own cluster and far from the others. Near 0, it lies between two clusters. The average over all genes can be compared between different k.
+e: k = 2 gives 0.6 and k = 4 gives 0.45. Two clusters are the clearest split, but four may still show finer patterns.
+w: Use it as a guide. Biology may ask for more clusters than the best score suggests.
+r: rousseeuw1987
+i: cl_suggest
+t: Choosing k; Suggest k; Silhouette
+
+@wgcna | WGCNA | Clusters
+s: Finds modules: groups of genes that rise and fall together across many samples. Needs 15 samples or more.
+d: WGCNA calculates the correlation between every pair of genes, raises it to a power to weaken low correlations, and cuts the resulting tree into modules. Each module is summarised by its eigengene, which can be compared with traits such as disease or age.
+e: In 60 patient samples, one module holds the ribosomal genes and another the interferon genes. The interferon module correlates with viral load.
+w: With few samples, correlations are unreliable. Do not filter the genes by differential expression first.
+r: langfelder2008 zhang2005
+i: cl_w_genes cl_method
+t: WGCNA; WGCNA: co-expression modules; Module and sample variables
+
+@softpower | Soft-thresholding power | Clusters
+s: The power to which correlations are raised in WGCNA. It is chosen so that the network has few hubs and many small nodes.
+d: Raising a correlation of 0.9 to the power 6 gives 0.53, and 0.5 gives 0.02. Strong connections stay and weak ones vanish. The app picks the lowest power at which the network fits a scale-free shape.
+e: Signed networks often need a power around 12, unsigned ones around 6.
+w: If no power reaches a good fit, the samples may contain a strong batch effect or outliers.
+r: zhang2005 langfelder2008
+i: cl_w_power cl_w_net
+t: Soft-thresholding power
+
+@eigengene | Module eigengene and membership | Clusters
+s: The eigengene is one value per sample that summarises a module. Membership is a gene's correlation with it.
+d: The eigengene is the first principal component of the module's genes. Genes with a membership near 1 are the most typical members and are often called hub genes.
+e: A gene with membership 0.95 follows the module almost perfectly and could stand for it in a qPCR assay.
+w: A hub in the network is not automatically a regulator.
+r: langfelder2008
+t: Membership; Module eigengene
+
+@dtu | Differential transcript usage | Transcripts
+s: The share of each isoform within its gene changes, whether or not the gene's total changes.
+d: Every gene is split into the proportions of its transcripts. The methods test whether these proportions differ between the groups: edgeR and limma (diffSplice), DEXSeq, DRIMSeq and satuRn.
+e: Activated T cells switch CD45 (PTPRC) from RA isoforms to RO. The gene total hardly moves.
+w: Annotation errors and reads that fit several isoforms cause false positives. Look at the usage plot before you believe a switch.
+r: love2018 baldoni2025 vitting2019
+i: a_dtu_gene_test a_dtu_counts a_dtu_filter
+t: Transcript usage; Isoform switches; Genes with DTU
+
+@diffsplice | edgeR and limma diffSplice | Transcripts
+s: Compares the fold change of each transcript with that of the rest of its gene.
+d: If one transcript's fold change differs from the others, its usage changes. A gene-level p-value combines the transcripts with Simes' method or an F-test.
+e: Two transcripts go up twofold and one stays: that one loses share, so its usage falls.
+w: Use counts divided by the quantification uncertainty when you have Salmon or kallisto resamples.
+r: baldoni2025 chen2025
+t: edgeR diffSplice; limma diffSplice
+
+@dexseq | DEXSeq | Transcripts
+s: Tests whether the ratio between one transcript (or exon) and the rest of the gene differs between the groups.
+d: It fits a negative binomial model with an interaction between condition and transcript. It was made for exons and also works well for transcript counts.
+e: Exon 4 is skipped after knockdown of a splicing factor. Its count falls while the other exons stay.
+w: It becomes slow with many samples.
+r: anders2012 love2018
+t: DEXSeq
+
+@drimseq | DRIMSeq | Transcripts
+s: Models the transcripts of a gene together as proportions, with a Dirichlet-multinomial distribution.
+d: The proportions of all isoforms are fitted at once, and a likelihood ratio test compares the groups.
+e: 60/30/10% in controls against 30/60/10% in treated samples is one test for the gene and one for each transcript.
+w: It tends to give more false positives than the other methods and is slow.
+r: nowicka2016 love2018 baldoni2025
+t: DRIMSeq
+
+@saturn | satuRn | Transcripts
+s: A fast method for transcript usage that scales to thousands of samples.
+d: It fits a quasi-binomial model per transcript and can calibrate its p-values with an empirical null distribution.
+e: Usage tests across 5,000 single cells finish in minutes.
+w: With few replicates it is conservative and finds fewer switches.
+r: gilis2021
+i: a_saturn_p
+t: satuRn
+
+@stager | Stage-wise testing (stageR) | Transcripts
+s: First finds the genes in which something changes, then the transcripts within those genes.
+d: Screening whole genes first has more power than testing every transcript on its own, and it keeps the false discovery rate at the level of genes.
+e: Of 12,000 genes, 300 pass the first stage. Only their transcripts are tested in the second stage.
+w: Transcript p-values from the second stage only make sense for genes that passed the first.
+r: vandenberge2017
+i: a_stager a_stager_alpha
+t: Stage-wise testing; stageR
+
+@overdispersion | Quantification uncertainty | Transcripts
+s: Reads that fit several isoforms make transcript counts uncertain. Dividing the counts by this extra variance corrects the tests.
+d: Salmon and kallisto can repeat the assignment of reads (Gibbs samples or bootstraps). The spread between repeats shows how uncertain a transcript is. edgeR divides the counts by it, which brings the variability back to a normal level.
+e: Two isoforms that share 95% of their sequence get a large overdispersion, so their counts are reduced most.
+w: This needs quantification run with, for example, --numGibbsSamples 50 in Salmon.
+r: baldoni2024 baldoni2025 patro2017
+i: a_divide_od
+t: Divided counts
+
+@enrichment | Enrichment analysis | Enrichment
+s: Turns a long gene list into processes and pathways, by asking which known gene sets are behind the change.
+d: There are four families here. ORA counts significant genes in a set. GSEA uses the ranking of all genes. CAMERA, ROAST and FRY test sets on the expression data. GSVA scores every sample. SPIA also uses the arrows of a pathway.
+e: 300 significant genes are hard to read. "Response to type I interferon, 40 genes" is a finding.
+w: A hit says that a set is over-represented. It does not show that the pathway is more active, or that it causes the phenotype.
+r: khatri2012 reimand2019 wijesooriya2022
+t: Enrichment
+
+@ora | Over-representation analysis (ORA) | Enrichment
+s: Asks whether a gene set contains more significant genes than expected by chance.
+d: The genes are split into significant and not significant. The hypergeometric test (Fisher's exact test) then compares the share of the set among the significant genes with its share among all tested genes.
+e: 5% of all tested genes belong to "cell cycle", but 25% of your significant genes do. That is a fivefold enrichment.
+w: It depends on your cutoff, ignores how strongly genes change, and treats genes as independent. The background must be the tested genes.
+r: khatri2012 xu2024 timmons2015
+i: e_method cc_method
+t: Over-representation (ORA); ORA; Hypergeometric; Over-representation
+
+@background | Background genes (universe) | Enrichment
+s: The genes that could have been found significant. The right choice is the genes that were tested.
+d: ORA compares your list with this background. Genes that are not expressed in your cells can never be significant. Counting them makes everything typical for the tissue look enriched.
+e: In T cells, "T cell activation" is enriched in any random list of expressed genes when the background is the whole genome.
+w: A wrong or missing background is one of the most common problems in published enrichment analyses. Always report which one you used.
+r: timmons2015 wijesooriya2022
+i: e_background up_universe e_bg_text e_bg_file
+t: Background genes; Background
+
+@generatio | Gene ratio, background ratio, fold enrichment | Enrichment
+s: Gene ratio is the share of your genes in the set; background ratio is the share of all tested genes. Dividing them gives the fold enrichment.
+d: Gene ratio 20/200 means that 20 of your 200 annotated genes belong to the set. Background ratio 150/12000 means that 150 of 12,000 tested genes do. Fold enrichment = (20/200) ÷ (150/12000) = 8.
+e: A fold enrichment of 8 with 20 genes is convincing. A fold enrichment of 50 with 2 genes is not.
+w: Genes without any annotation in the database are not counted, so the totals are smaller than your list.
+r: xu2024
+t: GeneRatio; BgRatio; FoldEnrichment; RichFactor; Gene ratio; Fold enrichment; Count; oddsRatio; zScore
+
+@goseq | goseq: correction for gene length | Enrichment
+s: Long genes get more reads and are called significant more easily. goseq corrects ORA for this.
+d: goseq first measures how the chance of being significant rises with gene length. The enrichment test then gives every gene a weight according to that curve (Wallenius' distribution).
+e: Genes for the synapse and the extracellular matrix are long. Without the correction they appear enriched in many experiments.
+w: It needs gene lengths. When the curve is flat, the result equals normal ORA.
+r: young2010
+t: goseq; Corrected for gene length; Gene length bias; Gene length bias (goseq)
+
+@gsea | Gene set enrichment analysis (GSEA) | Enrichment
+s: Uses all genes, ranked from most up to most down, and asks whether a gene set gathers at one end. No cutoff is needed.
+d: Walking down the ranked list, a running score rises at every gene of the set and falls at every other gene. The peak is the enrichment score. fgsea calculates its p-value by permutation, fast enough for thousands of sets.
+e: No single gene of oxidative phosphorylation is significant, but 80 of 100 are slightly down. GSEA finds this, ORA does not.
+w: Give it all tested genes, never only the significant ones. The preranked version treats genes as independent, so p-values are somewhat too small; CAMERA corrects for that.
+r: subramanian2005 korotkevich2021 wu2012
+t: GSEA; Gene set enrichment (GSEA); Run GSEA; fgsea
+
+@ranking | Ranking metric | Enrichment
+s: The number that orders the genes for GSEA. The test statistic is the best default.
+d: The test statistic combines the size of the change with its certainty. The signed p-value does something similar. The log2 fold change alone puts noisy genes with low counts at the top unless it was shrunk.
+e: Gene A: log2 fold change 5, p = 0.3. Gene B: log2 fold change 1.5, p = 10^-12. By test statistic B ranks first, by fold change A does.
+w: Different metrics give different results. Choose one beforehand and report it.
+r: subramanian2005 reimand2019
+i: gs_rank cc_rank
+t: Rank genes by; Ranking score
+
+@nes | Enrichment score and NES | Enrichment
+s: The strength and direction of a GSEA result. Positive: the set is mostly up in the target group; negative: mostly down.
+d: The enrichment score (ES) is the peak of the running score, between -1 and 1. Large and small sets behave differently, so the ES is divided by the average ES of random sets of the same size. This gives the normalised enrichment score (NES), which can be compared between sets.
+e: NES = 2.5 is a strong up-regulation, NES = -1.2 a weak down-regulation.
+w: Rank by adjusted p-value first and read the NES as the effect size.
+r: subramanian2005 korotkevich2021
+t: NES; ES; enrichmentScore; Normalised enrichment score (NES)
+
+@leadingedge | Leading edge | Enrichment
+s: The genes of a set that produce the enrichment score: those before the peak of the running score.
+d: Not every member of a gene set changes. The leading edge is the part at the top (or bottom) of the ranking that drives the result.
+e: A set has 200 genes and 45 in the leading edge. Those 45 are the ones to look at in a heatmap.
+w: Several significant sets often share the same leading edge and are then one finding, not many.
+r: subramanian2005 reimand2019
+i: gs_ridge_core gs_heat_core gs_independent
+t: Leading edge; Leading-edge genes; leading_edge
+
+@setsize | Gene set size limits | Enrichment
+s: Leaves out sets that are too small to test reliably or too broad to mean anything.
+d: Sets with fewer than 10 measured genes give unstable results. Sets with more than 500 genes, such as "metabolic process", are often significant but say little. Fewer sets also mean a milder multiple-testing correction.
+e: With limits of 10 and 500, about 5,000 GO processes remain out of 14,000.
+w: Targets of transcription factors are large sets. For these databases the app raises the upper limit by itself.
+r: reimand2019 subramanian2005
+i: gs_min gs_max e_min e_max st_min st_max gv_min gv_max cc_min cc_max
+t: Smallest set; Largest set; setSize; Genes in set
+
+@competitive | Competitive and self-contained tests | Enrichment
+s: A competitive test asks whether a set changes more than the other genes. A self-contained test asks whether it changes at all.
+d: ORA, GSEA and CAMERA are competitive: the other genes are the reference. ROAST and FRY are self-contained: only the genes of the set count.
+e: After a strong treatment that changes half of all genes, nearly every set passes a self-contained test. A competitive test shows the sets that stand out.
+w: Use a competitive test to choose between many sets, and a self-contained test for a few sets you had in mind before.
+r: goeman2007 geistlinger2021
+i: st_method
+t: Gene set tests on the counts; Tests on the counts (CAMERA, ROAST, FRY)
+
+@camera | CAMERA | Enrichment
+s: A competitive gene set test that takes into account that genes of a set are correlated.
+d: Genes in a pathway rise and fall together, so 100 genes carry less evidence than 100 independent ones. Ignoring this gives far too many significant sets. CAMERA includes the correlation in the test.
+e: Ribosomal genes are tightly co-regulated. Preranked GSEA gives p = 10^-30, CAMERA a more honest 10^-8.
+w: The correlation is fixed at 0.01 by default, a compromise that works well in practice. Estimating it for each set is stricter and needs many samples.
+r: wu2012 goeman2007
+i: st_cor
+t: CAMERA; Correlation
+
+@roast | ROAST, MROAST and FRY | Enrichment
+s: Self-contained tests: does this gene set change at all? They work with few samples and complex designs.
+d: ROAST rotates the residuals of the linear model, a kind of permutation that works even with three replicates. MROAST does it for many sets. FRY gives the result of endless rotations directly and is the fastest.
+e: You expect a published interferon signature to be up in your patients. ROAST tests exactly this one set.
+w: The number of rotations limits the smallest p-value: 1,999 rotations cannot go below 0.0005.
+r: wu2010 ritchie2015
+i: st_nrot st_set
+t: ROAST; MROAST; FRY; Rotations
+
+@mixed | Direction and mixed p-value | Enrichment
+s: The directional test looks for genes that change the same way. The mixed test also counts sets in which some genes go up and others down.
+d: "Share up" and "Share down" are the parts of the set that change clearly in each direction.
+e: A set of targets of a factor that activates some genes and represses others has a high P value but a low mixed P value.
+w: Report which of the two you used.
+r: wu2010
+t: Share up; Share down; PropUp; PropDown; Direction
+
+@gsva | GSVA: a score per sample | Enrichment
+s: Gives every sample a score for every gene set, so you can compare, cluster or correlate pathways like genes.
+d: GSVA ranks the genes within each sample, after comparing each gene with its own distribution over all samples. A high score means that the set's genes are high in this sample relative to the others.
+e: Of 100 tumours, 30 have a high interferon score. You can now compare their survival with the rest.
+w: Scores depend on the samples in the data set. Adding or removing samples changes them. With fewer than about 10 samples they are rough.
+r: hanzelmann2013
+i: gv_method gv_expr gv_term
+t: GSVA; Scores per sample; Scores per sample (GSVA, ssGSEA); Difference
+
+@ssgsea | ssGSEA | Enrichment
+s: Single-sample GSEA: scores each sample from its own gene ranking, without looking at the other samples first.
+d: Genes are ranked by expression within one sample, and a running score like in GSEA is calculated for each set. It is widely used to estimate immune infiltration.
+e: A tumour biopsy with a high score for a T cell signature probably contains many T cells.
+w: Genes that are high in every sample always rank high, so raw scores of different sets cannot be compared with each other. The final scaling uses the range over all samples.
+r: barbie2009 hanzelmann2013
+t: ssGSEA
+
+@zscoreplage | Combined z-score and PLAGE | Enrichment
+s: Two older ways to score samples: the summed z-scores of the genes, and the main pattern of the set.
+d: The combined z-score standardises each gene over the samples and adds the values up. PLAGE takes the first singular vector of the set's genes, the pattern that explains most of its variation.
+e: PLAGE is sensitive when genes of a set change in different directions but follow one pattern.
+w: PLAGE has no fixed sign, so its direction means nothing by itself.
+r: lee2008 tomfohr2005
+t: Combined z-score; PLAGE
+
+@spia | SPIA: pathway topology | Enrichment
+s: Combines how many genes of a pathway change with whether their changes add up along its arrows.
+d: SPIA computes two independent p-values. pNDE is the over-representation. pPERT measures whether the fold changes, passed along activating and inhibiting arrows, add up to more than expected. The two are combined into one p-value.
+e: A receptor is up and its signal passes to 20 downstream genes. This perturbs the pathway far more than the same change in a gene at the end.
+w: Only pathways with annotated activation and inhibition can be scored. "Activated" is a prediction from mRNA levels, not a measurement of protein activity.
+r: tarca2009 draghici2007 khatri2012
+i: sp_database sp_nb
+t: SPIA; Pathway topology (SPIA); Two-way evidence plot; pNDE; pPERT; tA; Status
+
+@compare | Several comparisons side by side | Enrichment
+s: Runs the same enrichment on each comparison, so you can see which pathways are shared and which are specific.
+d: Every comparison gets its own test with the same settings. The dot plot shows the top sets of each comparison in all of them.
+e: Interferon response is up at 6 h and 24 h, but repair processes only at 24 h.
+w: A set that is significant in A and not in B is not proven to differ between A and B. Test the interaction for that.
+r: xu2024
+i: cc_cmps cc_files cc_split
+t: Several comparisons
+
+@string | STRING protein network | Enrichment
+s: Shows known and predicted connections between the proteins of your genes.
+d: STRING collects evidence from experiments, curated databases, co-expression, genome comparison and text mining, and gives every connection a confidence score between 0 and 1. "Functional" links share a process; "physical" links are parts of the same complex.
+e: Of your 60 genes, 12 form a dense cluster of proteasome subunits.
+w: Text mining favours well-studied proteins. A link does not mean that the interaction happens in your cells.
+r: szklarczyk2025 barabasi2004
+i: sn_score sn_type sn_source sn_max
+t: STRING; Protein network (STRING); Partners
+
+@hub | Hub | Enrichment
+s: A protein or gene with many connections in a network.
+d: In biological networks most nodes have few partners and a few have very many. Removing a hub often has a stronger effect than removing another protein.
+e: TP53 has hundreds of partners in STRING.
+w: Well-studied proteins look like hubs because more has been published about them.
+r: barabasi2004
+t: Hub
+
+@emap | Enrichment map | Figures
+s: Gene sets as dots, joined by a line when they share genes. Groups of dots are one biological theme.
+d: Many significant sets are variations of the same thing. The map places overlapping sets close together, so you can read themes instead of lists.
+e: "Mitotic nuclear division", "chromosome segregation" and "spindle organisation" form one group: cell division.
+w: Changing the similarity cutoff joins or splits the groups.
+r: merico2010 reimand2019
+i: x_min_sim
+t: Enrichment map
+
+@cnet | Gene-concept network | Figures
+s: Shows which significant genes belong to which gene sets.
+d: Sets and genes are both nodes, and a line means membership. Genes connected to several sets explain why these sets appear together.
+e: CDK1 is linked to five cell-division terms and drives all of them.
+w: It becomes unreadable with more than about ten sets.
+r: xu2024 wu2021
+t: Gene-concept network
+
+@upset | UpSet plot | Figures
+s: Shows how lists overlap. A clear replacement for a Venn diagram with more than three lists.
+d: Each column is one exact combination, marked by the filled dots below it. The bar above gives the number of genes that are in exactly these lists and no others.
+e: Filled dots at "6 h" and "24 h" with a bar of 80: 80 genes change at both times but in no other comparison.
+w: The bars on the right show the full size of each list; the columns are exclusive groups.
+r: lex2014 conway2017
+t: UpSet plot; UpSet plot of significant genes; UpSet plot of enriched sets
+
+@ridge | Ridge plot | Figures
+s: The distribution of fold changes for the genes of each set, stacked above each other.
+d: Every ridge is a smoothed histogram. A ridge shifted to the right means that the set as a whole goes up.
+e: The interferon ridge peaks at log2 fold change 2, while ribosome sits just below 0.
+w: A ridge with two peaks means that only part of the set reacts.
+r: xu2024
+i: gs_ridge_use
+t: Ridge plot
+
+@barcode | Barcode plot and running score | Figures
+s: All genes ordered by their change; each thin line is a gene of the set. Lines crowded at one end mean enrichment.
+d: The curve above the lines rises at every gene of the set and falls in between. Its highest or lowest point is the enrichment score.
+e: Most lines sit on the left (up-regulated) side and the curve peaks early: the set is up.
+w: A peak in the middle of the ranking usually has no meaning.
+r: subramanian2005 ritchie2015
+t: Barcode plot; Running score; Barcode plot of chosen sets; Running score of chosen sets
+
+@dotbar | Dot plot and bar plot of gene sets | Figures
+s: The top gene sets with their size, strength and significance.
+d: In the ORA dot plot, the position is the gene ratio, the size is the number of genes and the colour is the adjusted p-value. For GSEA, the position is the NES.
+e: A large red dot on the far right is a set with many of your genes and a very small p-value.
+w: The plot shows only the top sets. Look at the full table before you say that something is not there.
+r: xu2024
+t: Dot plot; Bar plot; Dot plot (NES); Bar plot (NES); Dot plot of gene sets
+
+@pathview | Pathview | Figures
+s: Colours the boxes of a KEGG pathway map by the fold change of your genes.
+d: The map is downloaded from KEGG and each gene box is coloured. A box can stand for several related genes; it then shows the sum of their fold changes.
+e: On the "cell cycle" map, the cyclins turn blue after serum withdrawal.
+w: KEGG maps may be used freely for academic work on your own computer. Ask KEGG before you publish many maps, and cite it.
+r: luo2013 kanehisa2025
+t: Pathview; KEGG pathway map
+
+@go | Gene Ontology (GO) | Databases
+s: A shared vocabulary of what genes do: processes (BP), molecular functions (MF) and places in the cell (CC).
+d: Terms are arranged from general to specific, and a gene that has a specific term also has all of its parents. Curators and computer pipelines assign the terms, and each assignment carries an evidence code.
+e: CDK1: "mitotic cell cycle" (process), "protein serine kinase activity" (function), "spindle" (component).
+w: Related terms repeat each other, and well-studied genes have more terms. The annotation changes every month, so report the version.
+r: ashburner2000 go2023 gaudet2017
+t: Gene Ontology; Biological Process; Molecular Function; Cellular Component; GO; GO (organism OrgDb): Biological Process; GO (organism OrgDb): Molecular Function; GO (organism OrgDb): Cellular Component
+
+@kegg | KEGG | Databases
+s: Hand-drawn maps of metabolism, signalling and disease with their genes.
+d: Each map links genes to reactions and interactions. The app reads the current maps from KEGG when you run the test.
+e: "p53 signaling pathway" holds about 75 human genes.
+w: KEGG asks for a licence for commercial use and for public services, so it is switched off on the public server. Disease maps such as "Measles" often come up because they share immune genes.
+r: kanehisa2025
+t: KEGG; KEGG pathway; MSigDB: KEGG MEDICUS networks
+
+@reactome | Reactome | Databases
+s: A free, peer-reviewed database of human pathways, from broad topics down to single reactions.
+d: Experts write each pathway and others review it. Pathways are nested, so "Interferon signaling" contains "Interferon alpha/beta signaling".
+e: Useful for signalling, cell cycle, DNA repair and immune processes.
+w: Because pathways are nested, several hits can be one finding.
+r: milacic2024
+t: Reactome; MSigDB: Reactome
+
+@wikipathways | WikiPathways | Databases
+s: Pathways drawn and updated by the research community, free to use.
+d: Any scientist can add a pathway, and curators check it. New topics, such as COVID-19, appear here early.
+e: "Type I interferon induction and signaling during SARS-CoV-2 infection" is a WikiPathways entry.
+w: The quality and detail vary between pathways.
+r: agrawal2024
+t: WikiPathways; MSigDB: WikiPathways
+
+@panther | PANTHER, BioCarta and PID | Databases
+s: Three collections of mostly signalling pathways. PANTHER is still maintained; BioCarta and PID are historical.
+d: PANTHER groups genes into families and links them to about 170 pathways. BioCarta and the Pathway Interaction Database (PID) are small and clearly defined, but no longer updated.
+e: "Integrin signalling pathway" in PANTHER, "TNFR1 pathway" in BioCarta.
+w: Knowledge from the last decade is missing in BioCarta and PID. Use them in addition to Reactome, not instead of it.
+r: thomas2022 schaefer2009
+t: PANTHER pathways; PANTHER; MSigDB: BioCarta; BioCarta; MSigDB: Pathway Interaction Database (PID)
+
+@msigdb | MSigDB collections | Databases
+s: A library of more than 30,000 gene sets, sorted into collections H and C1 to C9.
+d: H: 50 Hallmark sets. C1: chromosome position. C2: pathways and published signatures. C3: targets of transcription factors and miRNAs. C4 and C6: cancer. C5: Gene Ontology and human phenotypes. C7: immune states. C8: cell types. C9: computational perturbation signatures.
+e: For immune cells, start with Hallmark, then ImmuneSigDB (C7) to compare with published experiments.
+w: Choose collections that fit the question. Testing all of them and reporting the best hit is misleading.
+r: liberzon2011 castanza2023
+t: MSigDB collections; MSigDB C1: chromosome position; MSigDB C2: chemical and genetic perturbations; MSigDB C2: all canonical pathways; MSigDB C3: all regulatory targets; MSigDB C4: computational cancer sets; MSigDB C5: GO Biological Process; MSigDB C5: GO Molecular Function; MSigDB C5: GO Cellular Component; MSigDB C6: oncogenic signatures; MSigDB C7: vaccine response; MSigDB C9: computational perturbation signatures
+
+@hallmark | Hallmark gene sets | Databases
+s: 50 carefully refined gene sets, one for each well-defined biological state. The best first look.
+d: Each Hallmark set was distilled from many overlapping sets and keeps only genes that change together. Few sets with little overlap make the result easy to read, and the multiple-testing correction is mild.
+e: "Interferon alpha response", "E2F targets", "Hypoxia", "Oxidative phosphorylation".
+w: Fifty sets cannot cover everything. Specialised processes such as synaptic transmission need GO or Reactome.
+r: liberzon2015
+t: Hallmark; MSigDB: Hallmark
+
+@immunesigdb | ImmuneSigDB | Databases
+s: About 5,000 gene sets from published comparisons of immune cell states in human and mouse.
+d: Each set holds the genes that differ between two conditions of one study. The name gives the study and the comparison; UP and DN mean higher in the first or in the second condition.
+e: GSE13485_DAY3_VS_DAY7_YF17D_VACCINE_PBMC_DN: genes that are lower on day 3 than on day 7 after yellow fever vaccination.
+w: Many sets are similar, so dozens of hits can point to one state, for example activation.
+r: godec2016
+t: ImmuneSigDB; MSigDB C7: ImmuneSigDB
+
+@tfenrichment | Transcription factor enrichment | Databases
+s: Asks whether your genes share a transcription factor that binds to or regulates them.
+d: The gene sets are the targets of each factor. GTRD and ChEA use ChIP-seq binding sites, the legacy sets use DNA motifs, and TRRUST uses regulation reported in the literature.
+e: Enriched targets of IRF9 and STAT1 among the up-regulated genes point to interferon signalling.
+w: Binding is not regulation: a factor binds near thousands of genes and controls a few. Check that the factor is expressed, and confirm with a knockdown.
+r: lambert2018 keenan2019 kolmykov2021 han2018
+t: Transcription factors; MSigDB: TF targets (GTRD, from ChIP-seq); MSigDB: TF targets (promoter motifs); ChEA 2022 (published ChIP-seq studies); TRRUST 2019 (curated TF targets); ENCODE and ChEA consensus TF targets
+
+@mirna | miRNA target enrichment | Databases
+s: Asks whether your genes are targets of the same microRNA. Look for it among the down-regulated genes when the miRNA goes up.
+d: MicroRNAs are about 22 nucleotides long and lower the level of mRNAs that match their seed (nucleotides 2 to 8). miRDB predicts targets; miRTarBase lists targets with experimental support.
+e: miR-155 rises in activated B cells, and its targets, such as SOCS1, fall.
+w: Predicted targets include many false ones, and the effect of a miRNA on a single gene is small.
+r: bartel2018 chen2020 chou2018
+t: miRNA targets; MSigDB: miRNA targets (miRDB); MSigDB: miRNA targets (seed motifs); miRTarBase 2017 (experimentally supported)
+
+@disease | Disease and phenotype sets | Databases
+s: Links your genes to human diseases, clinical signs or the phenotypes of knockout mice.
+d: Disease Ontology and DISEASES connect genes with diseases, DisGeNET adds evidence from the literature, HPO describes signs seen in patients, the GWAS Catalog lists genes near associated variants, and MGI describes mice that lack a gene.
+e: Down-regulated genes enriched for "cardiomyopathy" (HPO) point to a function in heart muscle.
+w: Cancer and well-studied diseases come up easily because they have many genes. An association is not a cause.
+r: schriml2022 yu2015 gargano2024 pinero2020 grissa2022 sollis2023
+t: Disease and phenotype; MSigDB: Human Phenotype Ontology; Disease Ontology; DISEASES (Jensen lab, curated); DisGeNET; GWAS Catalog; MGI mammalian phenotypes (knockout mice)
+
+@celltype | Cell type and tissue sets | Databases
+s: Asks whether your genes are typical for a cell type or a tissue.
+d: MSigDB C8, CellMarker and PanglaoDB hold marker genes of cell types. GTEx and ARCHS4 describe which genes are high in which tissue.
+e: Up-regulated genes in a biopsy are enriched for macrophage markers. More macrophages entered the tissue.
+w: In a mixture of cells this usually means that the composition changed, not that the cells changed their expression.
+r: hu2023 franzen2019 gtex2020 lachmann2018
+t: Cell types and tissues; MSigDB C8: cell type signatures; CellMarker 2024; PanglaoDB 2021; GTEx tissues 2023; ARCHS4 tissues
+
+@drug | Drug signatures | Databases
+s: Compares your genes with the genes that change when cells are treated with a drug.
+d: LINCS L1000 measured thousands of compounds in cell lines; DSigDB and GEO collect published signatures. A drug whose signature is similar may act like your condition. One with the opposite signature may reverse it.
+e: Genes that are up in the disease overlap with "Trichostatin A Down": the drug lowers these genes.
+w: This gives ideas, not treatments. The signatures come from cancer cell lines at high doses.
+r: lamb2006 subramanian2017 yoo2015
+t: Drugs and perturbations; LINCS L1000 drug signatures (consensus); DSigDB drug signatures; GEO drug experiments: genes up; GEO drug experiments: genes down
+
+@enrichr | Enrichr libraries | Databases
+s: Gene set libraries published by the Enrichr project. The app downloads only the library and never sends your genes.
+d: Enrichr collects gene sets from many sources in one format. The test runs on this computer with your own background, which the Enrichr website does not do by default.
+e: ChEA, CellMarker, LINCS and DSigDB come from here.
+w: Enrichr is free for non-profit use; companies should ask for a licence. The libraries hold human gene symbols.
+r: kuleshov2016 xie2021
+
+@gmt | GMT file | Databases
+s: A text file with your own gene sets: one set per line, with name, description and genes separated by tabs.
+d: Any list can become a gene set: markers from your last experiment, a published signature, or the targets of a drug. The file then works in every enrichment method of the app.
+e: MY_SIGNATURE [tab] from my screen [tab] IFIT1 [tab] MX1 [tab] OAS1
+w: Use the same kind of gene names as your results table, symbols or Ensembl ids. Excel may turn names such as SEPT9 or MARCH1 into dates.
+r: subramanian2005 liberzon2011
+i: gs_gmt
+t: My gene sets (GMT file); GMT file
+
+@database | Choosing a database | Databases
+s: Each database answers another question. Start with Hallmark or Reactome, then go to the one that fits your question.
+d: Processes and functions: Gene Ontology, Hallmark. Pathways: Reactome, WikiPathways, KEGG. Regulators: transcription factors, miRNAs. Disease, cell type and drugs: the groups further down.
+e: "Which pathway?" Reactome. "Which regulator?" TF targets. "Which cell type came in?" CellMarker or C8.
+w: Decide on the databases before you look at the results, and report their versions (tab "Databases and versions").
+r: reimand2019 wijesooriya2022
+i: e_database gs_database st_database gv_database cc_database cl_database x_db
+t: Database; Gene sets; Databases and versions
+
+@versions | Database versions | Databases
+s: Gene sets change with every release. The version belongs in your methods section.
+d: The app writes the database, its version and the package versions into every results zip (DATABASE.txt) and shows them above the table.
+e: "GO Biological Process, org.Hs.eg.db 3.23.1 (GO of 2026-01-23), 5,113 sets with 10 to 500 genes."
+w: Old annotation misses a lot: results from sets that are several years old can lack most current findings.
+r: wijesooriya2022 go2023
+t: Version
+
+@geneids | Gene ids and symbols | Data
+s: Ensembl, NCBI (Entrez) and symbols are different names for the same gene. Databases expect one of them.
+d: Ensembl ids (ENSG...) are stable and unique. Symbols (TP53) are easy to read but change and can be ambiguous. The converter translates between them with the annotation package of the organism.
+e: ENSG00000141510 = 7157 = TP53 = p53 (alias) = P04637 (UniProt protein).
+w: One symbol can match several Ensembl ids, for example for HLA genes and TNF, which are also annotated on alternative versions of chromosome 6.
+r: frankish2023
+i: id_text id_from id_to
+t: ID converter; Gene ID converter; Ensembl IDs; Entrez IDs; gene_id
+
+@ortholog | Orthologs | Data
+s: The matching gene in another species, descended from the same ancestral gene.
+d: Orthologs usually keep the same function, which allows human gene sets to be used for mouse data. HCOP combines the predictions of a dozen sources; the more agree, the safer the pair.
+e: Human TP53 and mouse Trp53 are orthologs.
+w: Some genes have none or several. CXCL8, for example, has no ortholog in the mouse.
+r: yates2021 castanza2023
+i: id_mode
+t: Orthologs; Agreeing sources
+
+@qc | Quality control | Data
+s: Check library sizes, sample similarity and p-values before you trust the gene list.
+d: Look for samples with far fewer reads, samples that sit with the wrong group on the PCA plot, and a flat p-value histogram with a peak near 0.
+e: A treated sample that lies among the controls may have been swapped.
+w: Remove a sample only for a reason you can name, never because it spoils the result.
+r: conesa2016 love2014
+i: a_qc_which
+t: 5. Quality control; Quality control
+
+@phist | P-value histogram | Data
+s: A flat histogram with a peak near 0 is healthy. Other shapes warn of a problem with the model.
+d: Genes that do not change give p-values spread evenly between 0 and 1. Genes that change add a peak on the left.
+e: A hill in the middle or a peak at 1 suggests a missing covariate, such as batch or donor.
+w: A peak at 1 can also come from genes with very low counts. Filter them first.
+r: love2014 bourgon2010
+t: P-value histograms
+
+@genereport | Gene intelligence | Data
+s: Collects links, descriptions and papers for your genes from public databases.
+d: The report links each gene to databases such as Ensembl, NCBI and GeneCards. When live lookups are on, it also fetches a summary and recent papers from Europe PMC.
+e: Add "T cell" as a context term to find papers about the gene in T cells.
+w: Live lookups send the gene symbols to these services.
+i: g_live g_context
+t: Gene intelligence
+
+@reproduce | Reproducible scripts | Data
+s: Every analysis can be downloaded as a zip with its inputs, settings and an R script that repeats it without this app.
+d: The script calls the same packages with the same settings. Anyone with R can check your result, or change a step.
+e: Put the zip of your final analysis into the supplementary files of the paper.
+w: Package updates can change results slightly. The versions are listed in the zip.
+r: wijesooriya2022 xu2024
+t: R script to reproduce; Results, inputs and R script (.zip); Run record
+
+@export | Figure formats | Figures
+s: PDF and SVG are vector files that stay sharp at any size. PNG and TIFF are images; use 300 DPI or more for print.
+d: Vector files store shapes and text, so you can edit them in Illustrator or Inkscape. Images store pixels; the resolution (DPI) and the size in inches decide how sharp they are.
+e: A figure 7 inches wide at 300 DPI has 2,100 pixels.
+w: Set the final size here instead of scaling later, so that the letters keep a readable size (6 to 8 points in most journals).
+i: v_dpi m_dpi s_dpi p_dpi h_dpi e_dpi gs_dpi x_dpi cl_dpi st_dpi gv_dpi sp_dpi cc_dpi sn_dpi ge_dpi
+t: Export (publication quality); Resolution (DPI)
+
+@scatter | Expression scatter plot | Figures
+s: Mean expression in one group against the other. Genes on the diagonal do not change.
+d: Each dot is a gene. Above the diagonal it is higher in the group on the y-axis, below it in the group on the x-axis.
+e: After a knockdown, the target gene falls far below the diagonal while the rest stays on it.
+w: The plot shows averages and hides the variation between replicates. Significance comes from the test.
+r: zhao2020
+i: s_offtarget s_focus
+t: Scatter; Expression scatter
+
+@explorer | Gene explorer | Figures
+s: Shows the expression of single genes in every sample.
+d: Look at the individual values behind a fold change: are all replicates consistent, or does one sample drive the difference?
+e: 10, 12, 11 against 45, 50, 40 is convincing. 10, 12, 11 against 12, 10, 130 is not.
+w: Choose values that fit the question: counts normalised for depth to compare samples, TPM to compare genes.
+r: zhao2020
+t: Gene explorer
+
+@indepfilter | Independent filtering (alpha) | Differential expression
+s: DESeq2 leaves out genes with a mean count too low to become significant, and picks the cutoff that gives the most discoveries at this FDR.
+d: Set alpha to the adjusted p-value cutoff you plan to use. Genes below the chosen mean get no adjusted p-value (NA). Their p-values are still shown.
+e: With alpha = 0.05, DESeq2 may drop 4,000 genes with a mean below 6 reads and report 1,250 significant genes instead of 1,180.
+w: An empty adjusted p-value in DESeq2 results usually means this filter or an outlier, not an error.
+r: bourgon2010 love2014
+i: a_alpha
+
+@cooks | Outlier filtering (Cook's distance) | Differential expression
+s: Finds genes whose result depends on one unusual sample and gives them no p-value.
+d: Cook's distance measures how much the fitted fold change would move if one sample were left out. With seven or more replicates, DESeq2 replaces the outlying count instead of dropping the gene.
+e: Counts of 10, 12, 9 against 11, 8, 4,000: without the filter this gene would look strongly up-regulated.
+w: If many genes are flagged and the same sample is always the reason, look at that sample.
+r: love2014
+i: a_cooks
+
+@waldlrt | Wald test and likelihood ratio test | Differential expression
+s: The Wald test asks about one comparison. The likelihood ratio test asks whether a variable matters at all, across all of its groups.
+d: The Wald test divides the fold change by its standard error. The likelihood ratio test fits the data with and without the variable and compares the two fits, like an ANOVA for counts.
+e: Four time points: the likelihood ratio test finds genes that change at any of them, with one p-value per gene.
+w: With the likelihood ratio test, the p-value belongs to the whole variable, but the fold change shown is still for one pair of groups.
+r: love2014
+i: a_deseq2_test
+t: Wald; Likelihood-ratio; Likelihood-ratio test; Quasi-likelihood F-test
+
+@ebayes | Empirical Bayes moderation | Differential expression
+s: Borrows information from all genes to get a better estimate of the variability of each gene.
+d: With three replicates, some genes look very stable by luck. limma and edgeR pull each gene's variance towards the average of similar genes. "Trend" lets that average depend on the expression level. "Robust" protects it from a few extremely variable genes.
+e: A gene with 5.01, 5.02, 5.01 against 5.11, 5.12, 5.11 has a tiny variance by chance. After moderation it is no longer the top hit.
+w: Robust is a safe choice when some genes, such as XIST or haemoglobin, vary wildly between samples.
+r: ritchie2015 smyth2005 chen2025
+i: a_limma_trend a_limma_robust a_dtu_robust
+
+@lengthoffset | Gene-length offsets | Differential expression
+s: Corrects for genes whose average transcript length differs between samples because they switch isoforms.
+d: When cells switch from a long to a short isoform, the gene yields fewer reads although the number of molecules is the same. Salmon and RSEM report an effective length per gene and sample, which the model can use as an offset.
+e: A gene switches from a 4 kb to a 2 kb isoform. Its reads halve, and without the offset it would look down-regulated.
+w: This needs a table with one length per gene and sample. One length per gene cancels out and changes nothing.
+r: soneson2015
+i: a_length_offset
+
+@ebseqoptions | EBSeq options | Differential expression
+s: EBSeq groups transcripts by how many isoforms their gene has, and repeats its estimation until the values settle.
+d: A transcript is harder to count when its gene has many similar isoforms. The Ng vector marks each transcript as group 1, 2 or 3 (one, two, three or more isoforms), and each group gets its own variability. The number of EM rounds says how often the estimation is repeated.
+e: The app works out the groups from your transcript-to-gene map; a file is only needed for another grouping.
+w: The Ng vector matters for transcripts, not for genes. If the estimates still move in the last round, use more rounds.
+r: leng2013 li2010
+i: a_ebseq_ng a_ebseq_trunthre a_ngvec a_ebseq_maxround
+
+@txfilter | Filtering transcripts for DTU | Transcripts
+s: Removes transcripts that are hardly expressed or make up very little of their gene. This matters a lot for the error rate of DTU tests.
+d: A transcript must reach a minimum count, and a minimum share of its gene, in enough samples. A gene that keeps only one transcript is not tested, because its share is always 100%.
+e: With a minimum share of 10%, a transcript that is 3% of its gene in every sample is dropped.
+w: The post-hoc filter for DRIMSeq removes transcripts whose share hardly varies. It lowers the false positives reported for this method.
+r: love2018 soneson2015
+i: a_dtu_min_gene a_dtu_min_tx a_dtu_min_prop a_drimseq_sd
+
+@quant | Importing Salmon, kallisto or RSEM output | Data
+s: Reads the quantification folder of each sample and adds transcripts up to genes.
+d: The quantifiers write one folder or file per sample. The app reads them and uses the transcript-to-gene map (tx2gene, or a GTF file) to get gene counts and average lengths. Resamples (Gibbs or bootstrap) are read as well when they exist.
+e: A folder with S1/quant.sf, S2/quant.sf and S3/quant.sf gives a count matrix with the columns S1, S2 and S3.
+w: The map must come from the same annotation as the index used for quantification, or transcripts are lost.
+r: patro2017 soneson2015
+i: a_quant_path a_quant_zip a_tx2gene
+
+@fetchannotation | Getting an annotation from Ensembl or GENCODE | Data
+s: Downloads the GTF file of a release, so that you do not have to search for it.
+d: The file is about 50 MB, is downloaded once and then kept on this computer. It supplies gene symbols, gene types, transcript-to-gene links and exon lengths.
+e: Aligned to GENCODE 46? Choose GENCODE and release 46, which matches Ensembl 112.
+w: Choose the release used for your alignment. Between releases, genes are added, merged and renamed.
+r: frankish2023 yates2021
+i: d_fetch_species a_fetch_species d_fetch_provider d_fetch_release d_fetch_other_dir d_fetch_other_div a_fetch_provider a_fetch_release a_fetch_other_dir a_fetch_other_div
+
+@sheetbuilder | Building the sample sheet | Data
+s: Makes the sample sheet inside the app: add a variable, select samples and give them a value, or split the sample names.
+d: When the names follow a pattern, the app can cut them at a separator and use one piece as the value.
+e: ctrl_D1, ctrl_D2, drug_D1, drug_D2 split on "_": piece 1 is the treatment, piece 2 the donor.
+w: Check the filled table row by row. A sample in the wrong group changes the result and causes no error message.
+r: law2020
+i: d_var_name d_assign_var d_assign_value d_guess_var d_guess_sep d_guess_pos d_var_remove a_var_name a_var_type a_assign_var a_assign_value a_guess_var a_guess_sep a_guess_pos a_var_remove
+t: No sample sheet? Build one here
+
+@example | Example data | Data
+s: Small real data set for trying the app: activated against resting cells of three donors.
+d: The example has counts, gene lengths, a sample sheet and results from DESeq2 and limma. All tabs work with it.
+e: Load it, open the volcano plot, then run Hallmark enrichment: the interferon response comes first.
+w: Loading the example replaces the data you have loaded.
+i: example_choice a_example
+
+@resultstable | Table of results | Data
+s: One row per gene with its fold change, p-value and adjusted p-value, from DESeq2, edgeR, limma or any other program.
+d: The app finds the columns by their names (for example log2FoldChange, logFC, padj, FDR, adj.P.Val). Click a header to sort, and use the search box to find a gene.
+e: Upload the file *.deseq2.results.tsv of the nf-core/differentialabundance pipeline as it is.
+w: Upload all tested genes, not only the significant ones. Volcano plots, GSEA and the background for ORA need the whole table.
+r: love2014 timmons2015
+i: up_de ge_scope
+t: 1. Differential expression results; 4. Results; Significant genes; All genes
+
+@normmatrix | Pre-normalised matrix | Data
+s: Optional: an expression matrix that is already normalised, used for PCA, heatmaps and gene plots.
+d: Genes in rows, samples in columns, values such as VST or log2-CPM. Without it, the app calculates the values from the raw counts.
+e: The file all.vst.tsv from nf-core/differentialabundance.
+w: It cannot be used for the differential test, which needs raw counts.
+r: love2014 law2014
+i: up_norm
+t: 2. Expression matrices; Computed expression matrices
+
+@exprsource | Expression source | Expression values
+s: Which version of the expression values the figure uses.
+d: For PCA, heatmaps and clusters choose log values or VST/rlog. For single genes, any normalised value works.
+e: "log2 TMM-normalised" compares samples; "log2 TPM" also lets you compare genes with each other.
+w: Raw counts contain the sequencing depth: a sample with twice the reads looks twice as high for every gene.
+r: zhao2020 love2014
+i: p_matrix h_matrix cl_matrix ge_source ge_log s_log
+t: Expression source; Expression matrix; Source of the values
+
+@genelist | Which genes to use | Enrichment
+s: Test up-regulated and down-regulated genes separately, together, or use the genes of a cluster.
+d: Up- and down-regulated genes usually belong to different processes. Testing them apart gives clearer results. Testing them together can find sets in which some genes rise and others fall.
+e: After activation, interferon genes go up and ribosome genes go down. In a combined list, each dilutes the other.
+w: The lists follow the significance thresholds at the top left. Very short lists (fewer than 10 genes) rarely give useful results.
+r: khatri2012 reimand2019
+i: e_gene_source e_cluster e_split sn_cluster x_gene_source
+t: Up-regulated DEGs; Down-regulated DEGs; All DEGs; A cluster; Separate Up / Down panels
+
+@genelabels | Labelling genes | Figures
+s: Which genes get a name in the figure: the top N, your own choice, a pasted list or the members of a gene set.
+d: "Top N" takes the most significant genes. A pasted list may contain symbols or Ensembl ids, separated by commas, spaces or new lines.
+e: Paste IFIT1, MX1, OAS1 to show where the interferon genes are in the volcano plot.
+w: If labels are missing, raise "Max overlapping tags", make the figure larger or label fewer genes.
+r: cui2003
+i: *_gene_mode *_top_n *_gene_dropdown *_gene_paste *_pathway_term h_max_genes ge_gene
+
+@figstyle | Titles, fonts and points | Figures
+s: Sets the text, letter sizes, colours and points of the figure. The preview and the downloaded file are the same.
+d: Sizes are in points, as in Word. Leave a title empty to use the automatic one. "Max overlapping tags" sets how crowded gene names may get before some are left out.
+e: For a journal column 3.5 inches wide, use a width of 3.5 and a base size of 8.
+w: Red and green together cannot be told apart by about 1 in 12 men. The default blue and red are safe.
+i: *_title *_subtitle *_xlab *_ylab *_base_size *_title_size *_axis_title_size *_axis_text_size *_legend_text_size *_label_size *_label_bold *_label_colour *_max_overlaps *_point_size *_point_alpha *_highlight_size *_grid *_up_colour *_down_colour *_ns_colour *_cutoff_lines s_identity_colour s_show_identity s_show_counts h_palette h_gap h_show_rownames h_show_colnames p_show_labels x_palette x_bar_colour x_show_values x_digits x_angle x_y_breaks x_sankey_ratio x_dot_ratio x_label_chars x_font ge_points
+t: Titles & axis labels; Fonts, points & labels; Colours & cutoff lines
+
+@figsize | Figure size | Figures
+s: Width and height of the downloaded figure in inches (1 inch = 2.54 cm).
+d: The size decides how large the letters look next to the plot. A larger figure with the same letter size looks emptier.
+e: One journal column is about 3.5 inches (89 mm), two columns about 7 inches (183 mm).
+w: Do not enlarge a small image afterwards. Set the final size here.
+i: *_w *_h a_qc_dpi
+
+@figurechoice | Choosing a figure | Figures
+s: Different views of the same result. Pause on a menu entry to see what each figure shows.
+d: Dot and bar plots give an overview. Networks and enrichment maps show which sets share genes. Heatmaps show the samples behind a result, and running-score plots show one set in detail.
+e: For a paper: a dot plot of the top 15 sets, plus a heatmap of the genes in the most important one.
+w: Choose the figure that shows your point, not the one with the most colours.
+r: reimand2019 xu2024
+i: e_plot_type gs_plot st_plot gv_plot sp_plot cc_plot cl_plot x_fig ge_layout e_term gs_terms st_terms sp_term x_pathway
+
+@topsets | How many to show | Figures
+s: The number of gene sets in the figure, starting with the most significant. The table always lists all of them.
+d: For GSEA and the tests on the counts, the number applies to each direction: 10 means up to 10 up and 10 down.
+e: 10 to 15 sets fit on a page with readable names.
+w: Leaving a set out of the figure does not make it unimportant. Say in the legend how the sets were chosen.
+r: reimand2019
+i: e_top_terms gs_top st_top gv_top sp_top cc_top cl_terms x_top_n
+
+@samplegroups | Colour and annotation by sample variable | Figures
+s: Colours, shapes or bars that show the group, donor or batch of each sample. They do not change any value.
+d: The choices are the columns of your sample sheet. Two variables can be shown at once, for example colour for treatment and shape for donor.
+e: On a PCA plot, colour by treatment and shape by donor shows at once which of them separates the samples.
+w: Always look at batch and donor too. A technical effect stays hidden if you only colour by treatment.
+r: leek2010
+i: p_colour_by p_shape_by p_show_ellipse p_scree_cumulative h_annotate_by gv_annot a_qc_colour a_qc_shape ge_group_by cl_vars cl_x cl_split s_group_x s_group_y h_reference mdl_main a_qc_cmps a_qc_ntop
+
+@modulemerge | Module size and merging | Clusters
+s: The smallest module WGCNA keeps, and how similar two modules must be to be joined.
+d: Modules whose eigengenes are correlated above 1 minus the merge height are joined. A height of 0.25 joins modules with a correlation above 0.75.
+e: A minimum size of 30 genes and a merge height of 0.25 are common starting values.
+w: Smaller values give many small modules that are hard to interpret.
+r: langfelder2008
+i: cl_w_min cl_w_merge
+
+@clustergenes | Genes to cluster | Clusters
+s: For k-means use the significant genes. For WGCNA use the most variable genes.
+d: Clustering genes that do not change only groups noise. WGCNA, however, needs a broad selection, because it builds its network from all correlations.
+e: 1,000 significant genes for k-means; 5,000 variable genes for WGCNA.
+w: Choosing genes by differential expression before WGCNA forces them into one or two modules.
+r: dhaeseleer2005 langfelder2008
+i: cl_top_var cl_paste
+t: Gene clusters; Genes and clusters; Significant genes of the current comparison; Significant in any comparison of the run; Most variable genes; Paste my own list
+
+@taxon | NCBI taxon id | Databases
+s: The number that identifies a species in NCBI and STRING, for example 9606 for human and 10090 for mouse.
+d: Names of species change, numbers do not. For a species that is not in the menu, look up its number in the NCBI Taxonomy.
+e: 7955 is zebrafish, 7227 fruit fly, 4932 baker's yeast.
+w: STRING uses the number of a strain for some microbes, for example 511145 for E. coli K-12 MG1655.
+r: szklarczyk2025
+i: sn_taxon
+
+@connected | Proteins without a partner | Databases
+s: Hides proteins that have no connection above the chosen score, which makes the network easier to read.
+d: They stay in the table and the downloads.
+e: Of 80 proteins, 50 are connected and 30 stand alone.
+w: "No partner" can also mean that nobody has studied this protein.
+r: szklarczyk2025
+i: sn_connected
+
+@otherspecies | Organism that is not in the list | Data
+s: Any species works for differential expression. Enrichment also needs an annotation package (OrgDb), a KEGG code or your own gene sets.
+d: Give the name of the Bioconductor annotation package, and the three- or four-letter KEGG code of the species.
+e: Arabidopsis: org.At.tair.db and ath. Chicken: org.Gg.eg.db and gga.
+w: Without an annotation package you can still upload gene sets as a GMT file.
+r: yates2021 kanehisa2025
+i: org_other_species org_other_orgdb org_other_kegg g_species
+
+@gallery | Enrichment gallery | Figures
+s: More figure types for enrichment results, from this app or from tables made elsewhere.
+d: Import tables from DAVID, g:Profiler, Metascape, clusterProfiler or others, or run GO and KEGG on the current genes. The app finds the columns for the term, the p-value and the genes.
+e: Upload the Excel file with the GO results a company sent you and draw it as a Sankey plot.
+w: The figure can only be as good as the table: check which background and which correction were used.
+r: xu2024 reimand2019
+i: x_source x_files x_hint x_rank_by x_cutoff x_dot_x x_kegg_value x_max_genes x_table_scope
+t: Enrichment gallery; Enrichment-score bar plot; Enrichment-score dot plot; GO: three ontologies; GO: BP / CC / MF three-in-one; KEGG pathway category summary
+
+@sankey | Sankey plot | Figures
+s: Bands link each gene to the pathways it belongs to. The dot plot next to it shows the significance of each pathway.
+d: Genes are on the left, pathways on the right, and the width of a pathway's bar grows with its number of genes.
+e: STAT1 sends bands to four pathways, so it contributes to all four.
+w: Show only a few pathways and genes; more than about 60 bands cannot be followed by eye.
+r: xu2024
+t: Sankey + dot plot
+
+@gograph | GO graph | Figures
+s: Draws the enriched GO terms with their parents, so you can see how general or specific they are.
+d: Gene Ontology is a graph: arrows lead from a specific term to more general ones. Enriched terms are coloured.
+e: "Response to type I interferon" lies below "response to cytokine", which lies below "response to stimulus".
+w: A parent term is often enriched only because of one of its children. Report the most specific term that fits.
+r: ashburner2000 go2023
+t: GO graph
+
+@pvscale | Colour scale of the pathway map | Figures
+s: The log2 fold change at which the colour reaches its maximum.
+d: With a limit of 2, genes at 2 and at 6 have the same full colour. A smaller limit makes weak changes visible.
+e: Use the same limit for two maps you want to compare.
+w: 0 lets the app choose from the data, so two maps can then have different scales.
+r: luo2013
+i: x_pv_limit x_bundle_pathview
+
+@literature | Publications and live lookups | Data
+s: How many papers and genes the report fetches from the online databases.
+d: More genes and papers take longer, because every gene needs its own requests.
+e: 10 genes with 5 papers each take about a minute.
+w: The search finds papers that mention the gene. Read them before you cite them.
+i: g_n_pubs g_max_live
+
+@runreport | Comparisons of the analysis | Differential expression
+s: The list of comparisons that will be tested. You can add pairs, custom contrasts or a CSV file with many comparisons.
+d: All comparisons use one model fitted to all samples. The CSV file has the columns id, variable, reference and target, as in nf-core/differentialabundance.
+e: id, variable, reference, target: drugA_vs_ctrl, treatment, ctrl, drugA.
+w: Each comparison is corrected for multiple testing on its own. Many comparisons bring more false positives in total.
+r: law2020
+i: a_cmp_name a_custom_name a_load_contrasts a_tc_level
+t: Comparisons
+
+@stderror | Standard error (lfcSE) | Statistics
+s: How precisely the fold change is known. A small standard error means that the replicates agree.
+d: The true log2 fold change lies within about two standard errors of the estimate in 95% of the cases.
+e: 2.0 with a standard error of 0.3 means a range of about 1.4 to 2.6.
+w: Large fold changes with large standard errors are the ones to distrust.
+r: love2014
+t: lfcSE; Standard error; SE; Group mean ± SE
+
+@plotview | Interactive view and publication view | Figures
+s: The interactive view lets you zoom and point at a gene to see its name. The publication view is exactly what you download.
+d: Both show the same data and the same cutoffs. Colours and points are drawn by different graphics systems, so small details can differ.
+e: Find an unknown dot in the interactive view, add its name to the labels, then switch to the publication view.
+w: Always check the publication view before you download the figure.
+i: *_view
+
+@settable | Table of gene set results | Enrichment
+s: One row per gene set. Click a header to sort, type in the search box to find a set, and click a row to draw it.
+d: "Genes" lists your genes that belong to the set. "ID" is the name in the database, which you need to look the set up or to cite it.
+e: Sort by "adj. P", then read down until the sets repeat the same theme.
+w: The search box only hides rows. It changes neither the p-values nor the download.
+r: reimand2019
+t: Results; Enriched terms; ID; Ids; Genes; geneID
+
+@geneset | Gene set and pathway | Enrichment
+s: A list of genes with something in common: a pathway, a process, a regulator, a disease or a cell type.
+d: A pathway is more than a gene set, because it also says which gene acts on which. Most methods use only the list. SPIA also uses the connections.
+e: "Interferon alpha response" is a set of 97 genes that rise after treatment with interferon alpha.
+w: The name is a label given by curators. Look at the genes behind it before you interpret it.
+r: khatri2012 subramanian2005
+t: Gene set; Pathway; Pathways; Genes in pathway; Significant; Description; Term
+
+@libsize | Library size and detected genes | Data
+s: The number of assigned reads per sample, and how many genes have at least one. Samples should be similar.
+d: Twofold differences between samples are normal and are corrected by normalisation. A sample with a tenth of the reads measures weakly expressed genes badly.
+e: Five samples have 25 to 40 million reads and one has 3 million: that one probably failed.
+w: Few detected genes at a normal depth point to low-input or degraded RNA.
+r: conesa2016 robinson2010tmm
+t: Library size (M); Library sizes; Library size; Genes detected; Count distributions
+
+@sampledistance | Sample distances | Data
+s: A heatmap of how different every pair of samples is. Dark blocks should match your groups.
+d: The distance is calculated from transformed expression values of all genes. The tree next to it puts similar samples together.
+e: Three replicates of the same condition form one dark block.
+w: If the blocks follow donors instead of treatments, add the donor as a covariate.
+r: love2014 eisen1998
+t: Sample distances
+
+@updown | Tested, up and down | Differential expression
+s: How many genes were tested, and how many pass your cutoffs in each direction.
+d: Up means higher in the target than in the reference. The counts change when you move the cutoffs.
+e: 17,759 tested, 113 up, 89 down.
+w: Do not compare two experiments by the number of significant genes. It depends strongly on the number of replicates.
+r: schurch2016 love2014
+t: Tested; Up; Down; NS
+
+@meanvariance | Mean-variance plot | Data
+s: Shows how the variability of the genes depends on their expression. The points should follow a smooth curve.
+d: DESeq2 draws the dispersion of every gene and the fitted trend; limma-voom and edgeR draw the standard deviation or the BCV. Methods use this trend to moderate single genes.
+e: In a voom plot the curve falls from left to right: weakly expressed genes are noisier.
+w: A curve that rises at the far left usually means that too few low-count genes were removed.
+r: love2014 law2014
+t: Dispersion / mean-variance
