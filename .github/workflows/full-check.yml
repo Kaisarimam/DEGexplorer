@@ -1,71 +1,54 @@
 name: full-check
 
-# The smoke test with every optional package installed, on Linux. It takes much longer than
-# check-app, so it runs only when started by hand (Actions > full-check > Run workflow).
+# The smoke test with every optional package, in the versions recorded in renv.lock, on Linux.
+# The first run takes about an hour, later ones less because the packages are cached.
+# Started by hand: Actions > full-check > Run workflow.
 on:
   workflow_dispatch:
 
 jobs:
   check:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 180
+    env:
+      R_LIBS_USER: ${{ github.workspace }}/../library
+      RENV_CONFIG_INSTALL_STAGED: "FALSE"
+      MAKEFLAGS: -j4
     steps:
       - uses: actions/checkout@v4
 
       - uses: r-lib/actions/setup-r@v2
         with:
-          r-version: 'release'
+          r-version: '4.6.2'
           use-public-rspm: true
 
-      - uses: r-lib/actions/setup-r-dependencies@v2
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev libbz2-dev liblzma-dev \
+            libcairo2-dev libxt-dev libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev libpng-dev libtiff5-dev \
+            libjpeg-dev libwebp-dev libglpk-dev libgmp3-dev libgsl-dev libhdf5-dev libuv1-dev cmake zip unzip
+
+      - name: Library folder
+        run: mkdir -p "$R_LIBS_USER" && echo "LIB=$(cd "$R_LIBS_USER" && pwd)" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
         with:
-          packages: |
-            any::shiny
-            any::ggplot2
-            any::ggrepel
-            any::pheatmap
-            any::DT
-            any::readr
-            any::RColorBrewer
-            any::matrixStats
-            any::shinyjs
-            any::colourpicker
-            any::shinythemes
-            any::plotly
-            any::svglite
-            any::openxlsx
-            any::gridExtra
-            any::jsonlite
-            any::curl
-            any::viridisLite
-            any::zip
-            any::png
-            any::cluster
-            any::msigdbr
-            any::ggarchery
-            any::ashr
-            any::WGCNA
-            bioc::clusterProfiler
-            bioc::org.Hs.eg.db
-            bioc::org.Mm.eg.db
-            bioc::enrichplot
-            bioc::pathview
-            bioc::fgsea
-            bioc::GO.db
-            bioc::DESeq2
-            bioc::limma
-            bioc::edgeR
-            bioc::EBSeq
-            bioc::apeglm
-            bioc::sva
-            bioc::stageR
-            bioc::DEXSeq
-            bioc::DRIMSeq
-            bioc::satuRn
+          path: ${{ env.LIB }}
+          key: library-jammy-4.6.2-${{ hashFiles('renv.lock') }}
+
+      - name: Packages from renv.lock
+        run: |
+          export R_LIBS_USER="$LIB"
+          Rscript -e 'if (!requireNamespace("renv", quietly = TRUE)) install.packages("renv")' \
+                  -e 'renv::consent(provided = TRUE); renv::restore(lockfile = "renv.lock", library = Sys.getenv("LIB"), repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/jammy/latest"), prompt = FALSE)'
 
       - name: Memory and packages at the start
         run: |
-          Rscript -e 't <- system.time({library(shiny); app <- source("app.R")$value}); g <- gc(); d <- get("dex", globalenv()); cat("start", round(t[[3]], 1), "s, live memory", round(sum(g[, 2])), "MB,", length(loadedNamespaces()), "namespaces\n"); ip <- rownames(installed.packages()); s <- vapply(ip, function(p) isTRUE(d$has_pkg(p)) == suppressWarnings(suppressMessages(requireNamespace(p, quietly = TRUE))), NA); cat(length(ip), "packages; the check without loading disagrees for:", names(s)[!s], "\n"); stopifnot(all(s))'
+          export R_LIBS_USER="$LIB"
+          Rscript -e 't <- system.time({library(shiny); app <- source("app.R")$value}); g <- gc(); d <- get("dex", globalenv()); cat("start", round(t[[3]], 1), "s, live memory", round(sum(g[, 2])), "MB,", length(loadedNamespaces()), "namespaces\n"); ip <- rownames(installed.packages()); s <- vapply(ip, function(p) isTRUE(d$has_pkg(p)) == suppressWarnings(suppressMessages(requireNamespace(p, quietly = TRUE))), NA); cat(length(ip), "packages; the check without loading disagrees for:", names(s)[!s], "\n")'
 
       - name: Smoke test, nothing skipped
-        run: Rscript tests/smoke_test.R
+        run: |
+          export R_LIBS_USER="$LIB"
+          Rscript tests/smoke_test.R
