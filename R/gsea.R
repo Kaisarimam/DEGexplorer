@@ -14,124 +14,17 @@ GSEA_RANKS <- c(
   "Automatic (test statistic, else signed p-value)" = "auto",
   "Test statistic (Wald / t)" = "stat",
   "Signed p-value: sign(log2 FC) \u00d7 \u2212log10(p)" = "signed_p",
-  "log2 fold change" = "lfc")
+  "log2 fold change" = "lfc",
+  "log2 fold change \u00d7 \u2212log10(p)" = "lfc_p")
 
 GSEA_PLOTS <- c("Dot plot (NES)" = "dot", "Bar plot (NES)" = "bar", "Running score of chosen sets" = "running",
-                "Leading-edge genes (heatmap)" = "leading")
-
-CUSTOM_DATABASE <- c("My gene sets (GMT file)" = "CUSTOM")
+                "Ridge plot (fold changes per set)" = "ridge", "Leading-edge genes (heatmap)" = "leading",
+                "UpSet plot (shared leading-edge genes)" = "upset", "Enrichment map" = "emap", "Gene-concept network" = "cnet",
+                "Expression heatmap of one set" = "pathway")
 
 gsea_missing_packages <- function(database, organism = NULL) {
   miss <- if (!has_pkg("fgsea")) 'BiocManager::install("fgsea")' else character(0)
   c(miss, term_set_missing_packages(database, organism))
-}
-
-#' What the gene sets of one database need. Lines that start with "#" are explanations.
-term_set_missing_packages <- function(database, organism = NULL) {
-  org <- organism %||% .default_organism()
-  if (identical(database, "CUSTOM")) return(character(0))
-  if (identical(database, "KEGG") && !kegg_enabled()) return(paste("#", KEGG_OFF_NOTE))
-  if (database %in% c("BP", "MF", "CC", "KEGG")) {
-    miss <- character(0)
-    l <- organism_orgdb_missing(org)
-    if (!is.null(l)) miss <- if (startsWith(l, "BiocManager")) l else paste("#", l, "Set its OrgDb package under Organism (Other).")
-    pkg <- if (database == "KEGG") "clusterProfiler" else "GO.db"
-    if (!has_pkg(pkg)) miss <- c(miss, sprintf('BiocManager::install("%s")', pkg))
-    return(miss)
-  }
-  miss <- enrichment_missing_packages(database, organism = org)
-  miss[!grepl("clusterProfiler", miss)]
-}
-
-# ---- gene sets -------------------------------------------------------------------
-
-#' Read a GMT file (name <tab> description <tab> gene <tab> gene ...).
-read_gmt <- function(path) {
-  x <- readLines(path, warn = FALSE); x <- x[nzchar(trimws(x))]
-  p <- strsplit(x, "\t", fixed = TRUE)
-  ok <- lengths(p) >= 3
-  if (!any(ok)) stop("No gene sets found. A GMT file has one set per line: name, description, then the genes, separated by tabs.")
-  p <- p[ok]
-  sets <- lapply(p, function(v) { g <- trimws(v[-(1:2)]); unique(g[nzchar(g)]) })
-  names(sets) <- make.unique(vapply(p, function(v) trimws(v[1]), ""))
-  sets <- sets[lengths(sets) > 0]
-  if (!length(sets)) stop("The gene sets in that file are empty.")
-  sets
-}
-
-.term_set_cache <- new.env(parent = emptyenv())
-
-#' Gene sets of one database, keyed the way the database names its genes.
-#'
-#' @param ids        the table's gene ids
-#' @param symbol_map names = ids, values = symbols
-#' @param custom     named list of gene vectors (from read_gmt) for database "CUSTOM"
-#' @return list(sets = term -> keys, names = term -> description, key = id -> key)
-term_gene_sets <- function(database, ids, symbol_map = NULL, organism = NULL, custom = NULL) {
-  org <- organism %||% .default_organism()
-  ids <- unique(ids[!is.na(ids)])
-  base <- function(x) sub("\\.[0-9]+$", "", x)
-  sym <- if (is.null(symbol_map)) NULL else stats::setNames(unname(symbol_map[ids]), ids)
-
-  if (identical(database, "CUSTOM")) {
-    if (is.null(custom) || !length(custom)) stop("Load a GMT file with your gene sets first.")
-    all <- unique(unlist(custom, use.names = FALSE)); up <- toupper(all)
-    tries <- list(ids = stats::setNames(ids, ids), base = stats::setNames(base(ids), ids), symbol = sym)
-    hit <- vapply(tries, function(k) if (is.null(k)) 0L else sum(toupper(k) %in% up, na.rm = TRUE), 0L)
-    if (max(hit) < 10) stop("Fewer than 10 of the table's genes are in that GMT file. Its genes must use the same ids or symbols as the table.")
-    k <- tries[[which.max(hit)]]
-    i <- match(toupper(k), up)            # tolerate case differences between symbols
-    k[!is.na(i)] <- all[i[!is.na(i)]]     # genes in no set stay in the ranking as background
-    k[is.na(k)] <- ids[is.na(k)]
-    return(list(sets = custom, names = stats::setNames(gsub("_", " ", names(custom)), names(custom)), key = k))
-  }
-  miss <- term_set_missing_packages(database, org)
-  if (length(miss)) stop(if (all(startsWith(miss, "#"))) paste(sub("^# ", "", miss), collapse = " ") else
-    paste0("Required package(s) not installed. Run:\n", paste(miss, collapse = "\n")))
-
-  if (database %in% GO_RELEASE_DATABASES) {
-    if (is.null(symbol_map)) stop("Gene symbols are needed for the GO release databases.")
-    s <- go_release_sets(); ont <- sub("^GOREL_", "", database)
-    t <- s$t2g[s$t2g$ontology == ont, ]; n <- s$t2n[s$t2n$ontology == ont, ]
-    return(list(sets = split(t$gene_symbol, t$go_id), names = stats::setNames(n$name, n$go_id), key = sym))
-  }
-  if (database %in% c("BP", "MF", "CC")) {
-    kt <- orgdb_keytype(org$orgdb, ids, symbol_map)
-    ck <- paste(org$orgdb, kt$keytype, database)
-    if (is.null(.term_set_cache[[ck]])) {
-      db <- getExportedValue(org$orgdb, org$orgdb)
-      go <- suppressMessages(AnnotationDbi::select(GO.db::GO.db, keys = AnnotationDbi::keys(GO.db::GO.db, "GOID"),
-                                                   columns = c("GOID", "TERM", "ONTOLOGY"), keytype = "GOID"))
-      go <- go[!is.na(go$ONTOLOGY) & go$ONTOLOGY == database, ]
-      keep <- intersect(go$GOID, AnnotationDbi::keys(db, "GOALL"))
-      s <- suppressMessages(AnnotationDbi::mapIds(db, keys = keep, column = kt$keytype, keytype = "GOALL", multiVals = "list"))
-      .term_set_cache[[ck]] <- list(sets = lapply(s, function(g) unique(g[!is.na(g)])),
-                                    names = stats::setNames(go$TERM, go$GOID))
-    }
-    return(c(.term_set_cache[[ck]], list(key = kt$map)))
-  }
-  if (database == "KEGG") {
-    if (!nzchar(org$kegg %||% "")) stop("No KEGG organism code is set for ", org$label, ".")
-    kt <- orgdb_keytype(org$orgdb, ids, symbol_map)
-    m <- suppressMessages(suppressWarnings(clusterProfiler::bitr(unique(stats::na.omit(unname(kt$map))), kt$keytype, "ENTREZID", org$orgdb)))
-    key <- stats::setNames(m$ENTREZID[match(kt$map, m[[kt$keytype]])], names(kt$map))
-    kegg_kt <- if (org$kegg %in% c("hsa", "mmu", "rno", "dre", "gga", "ssc", "bta", "cfa", "mcc")) "kegg" else "ncbi-geneid"
-    ck <- paste("KEGG", org$kegg)
-    if (is.null(.term_set_cache[[ck]])) {
-      k <- tryCatch(clusterProfiler::download_KEGG(org$kegg, keggType = "KEGG", keyType = kegg_kt),
-                    error = function(e) stop("KEGG could not be reached (", conditionMessage(e), "). It needs an internet connection."))
-      a <- k$KEGGPATHID2EXTID; n <- k$KEGGPATHID2NAME
-      .term_set_cache[[ck]] <- list(sets = split(as.character(a[[2]]), a[[1]]),
-                                    names = stats::setNames(sub(" - [^-]*\\([^)]*\\)$", "", n[[2]]), n[[1]]))
-    }
-    return(c(.term_set_cache[[ck]], list(key = key)))
-  }
-  # MSigDB: match by Ensembl id, or by symbol when the ids are not Ensembl ids.
-  t2 <- msigdb_term2gene(database, org$msigdbr)
-  if (mean(base(ids) %in% t2$t2g$gene) >= 0.3) { key <- stats::setNames(base(ids), ids); t <- t2$t2g }
-  else if (!is.null(sym) && !is.null(t2$t2s)) { key <- sym; t <- t2$t2s }
-  else stop("Few of the gene ids match MSigDB's ", org$label, " gene sets.")
-  list(sets = split(t$gene, t$term), names = stats::setNames(t2$t2n$name, t2$t2n$term), key = key)
 }
 
 # ---- ranking ------------------------------------------------------------------------
@@ -150,19 +43,19 @@ gsea_ranking <- function(de, by = "auto") {
     by <- "signed_p"
   }
   p <- de$pvalue; lfc <- de$log2FoldChange
-  if (by == "signed_p" && any(p == 0, na.rm = TRUE)) {   # p-values below the smallest double: order them by fold change
+  if (by %in% c("signed_p", "lfc_p") && any(p == 0, na.rm = TRUE)) {   # p-values below the smallest double: order them by fold change
     z <- which(p == 0); low <- min(p[p > 0], na.rm = TRUE)
     lp <- -log10(p); top <- -log10(low)
     lp[z] <- top + 1 + rank(abs(lfc[z])) / length(z)
   } else lp <- -log10(p)
-  s <- switch(by, stat = stat, signed_p = sign(lfc) * lp, lfc = lfc, stop("Unknown ranking: ", by))
+  s <- switch(by, stat = stat, signed_p = sign(lfc) * lp, lfc = lfc, lfc_p = lfc * lp, stop("Unknown ranking: ", by))
   id <- if ("parent_gene_id" %in% colnames(de)) de$parent_gene_id else de$gene_id
   ok <- is.finite(s) & !is.na(id) & nzchar(id)
   o <- which(ok)[order(p[ok], -abs(s[ok]), na.last = TRUE)]
   o <- o[!duplicated(id[o])]                              # the most significant row stands for its gene
   s <- stats::setNames(s[o], id[o])
   s <- s[order(-s, names(s))]
-  list(scores = s, by = by, label = c(stat = "test statistic", signed_p = "sign(log2 FC) \u00d7 \u2212log10(p)", lfc = "log2 fold change")[[by]],
+  list(scores = s, by = by, label = c(stat = "test statistic", signed_p = "sign(log2 FC) \u00d7 \u2212log10(p)", lfc = "log2 fold change", lfc_p = "log2 FC \u00d7 \u2212log10(p)")[[by]],
        note = note)
 }
 
@@ -180,7 +73,7 @@ gsea_core <- function(sets, stats, min_size, max_size, seed) {
 #' @return list(table, stats, sets, key_to_id, rank_label, database, settings, notes);
 #'   `table` is sorted by p-value and has one row per gene set tested.
 run_gsea <- function(de, database, rank_by = "auto", min_size = 10, max_size = 500,
-                     symbol_map = NULL, organism = NULL, custom = NULL, seed = 42) {
+                     symbol_map = NULL, organism = NULL, custom = NULL, seed = 42, p_adjust = "BH") {
   if (!requireNamespace("fgsea", quietly = TRUE)) stop('GSEA needs the fgsea package. Run: BiocManager::install("fgsea")')
   rk <- gsea_ranking(de, rank_by)
   notes <- rk$note
@@ -204,7 +97,8 @@ run_gsea <- function(de, database, rank_by = "auto", min_size = 10, max_size = 5
   res <- res[!is.na(res$pval), , drop = FALSE]
   to_id <- stats::setNames(id[match(names(stats), k)], names(stats))
   tab <- data.frame(ID = res$pathway, Description = unname(ts$names[res$pathway]), setSize = res$size,
-                    enrichmentScore = res$ES, NES = res$NES, pvalue = res$pval, p.adjust = res$padj,
+                    enrichmentScore = res$ES, NES = res$NES, pvalue = res$pval,
+                    p.adjust = if (identical(p_adjust, "BH")) res$padj else stats::p.adjust(res$pval, p_adjust),
                     stringsAsFactors = FALSE)
   tab$Description[is.na(tab$Description)] <- tab$ID[is.na(tab$Description)]
   tab$leading_edge <- lengths(res$leadingEdge)
@@ -212,8 +106,8 @@ run_gsea <- function(de, database, rank_by = "auto", min_size = 10, max_size = 5
   o <- order(tab$pvalue, -abs(tab$NES)); tab <- tab[o, ]; rownames(tab) <- NULL
   tab$independent <- gsea_independent(tab)
   list(table = tab, stats = stats, sets = sets[tab$ID], names = ts$names, key_to_id = to_id, rank_by = rk$by, rank_label = rk$label,
-       database = database, notes = notes, n_ranked = length(stats),
-       settings = list(min_size = min_size, max_size = max_size, seed = seed, fgsea = as.character(utils::packageVersion("fgsea"))))
+       database = database, version = ts$version, notes = notes, n_ranked = length(stats),
+       settings = list(min_size = min_size, max_size = max_size, seed = seed, p_adjust = p_adjust, fgsea = as.character(utils::packageVersion("fgsea"))))
 }
 
 #' Mark sets that are not repeats of a more significant one. Going down the list, a set
@@ -352,9 +246,17 @@ make_gsea_leading <- function(g, de, ids = NULL, top_n = 10, cutoff = 0.05, inde
 }
 
 build_gsea_figure <- function(plot_type, g, de, ids = NULL, top_n = 10, cutoff = 0.05, independent = FALSE,
-                              style = default_style(), labels = list()) {
+                              style = default_style(), labels = list(), ridge_use = "lfc", core_only = FALSE, heat = NULL, chars = 45) {
   if (is.null(g)) stop("No GSEA results yet. Choose a database and press Run GSEA.")
+  lab <- function(default) if (nzchar(labels$title %||% "")) labels$title else default
+  top <- function() { x <- gsea_top(g, top_n, cutoff, independent); x[order(x$p.adjust), ] }
+  symbols <- function(x) { x$geneID <- ensembl_to_symbols(x$geneID, enrichment_gene_view(de)); x$Count <- x$leading_edge; x }
   switch(plot_type,
+    ridge = make_gsea_ridge(g, de, top_n, cutoff, independent, ridge_use, core_only, style, labels$title, labels$xlab, labels$ylab),
+    upset = { x <- utils::head(top(), 10); make_upset_plot(stats::setNames(strsplit(x$geneID, "/", fixed = TRUE), x$Description), style = style, title = lab("Leading-edge genes shared between sets"), what = "leading-edge genes") },
+    emap = make_native_emap(symbols(top()), 2 * top_n, "p.adjust", 1, style = style, title = lab("Gene sets that share leading-edge genes")),
+    cnet = { x <- symbols(top()); v <- enrichment_gene_view(de); make_circular_cnet(x, top_n = min(top_n, 8), cutoff = 1, fc = stats::setNames(v$log2FoldChange, v$display_gene), style = style, title = lab("Leading-edge genes")) },
+    pathway = { if (is.null(heat)) stop("The heatmap needs an expression matrix: load one on the Data tab."); heat(utils::head(if (length(ids)) ids else g$table$ID, 1)) },
     dot = make_gsea_dotplot(g, top_n, cutoff, independent, style, labels$title, labels$xlab, labels$ylab),
     bar = make_gsea_barplot(g, top_n, cutoff, independent, style, title = labels$title, xlab = labels$xlab, ylab = labels$ylab),
     running = make_gsea_running(g, if (length(ids)) ids else utils::head(g$table$ID, 1), style,
@@ -374,14 +276,16 @@ write_gsea_bundle <- function(g, de, file, comparison = "") {
              file.path(dir, "gene_sets.gmt"))
   s <- g$settings
   writeLines(c("# Repeats the DEGexplorer GSEA run from the files in this folder.",
-    sprintf("# Database: %s. Ranking: %s. %d genes ranked. fgsea %s.", g$database, g$rank_label, g$n_ranked, s$fgsea),
+    sprintf("# Database: %s (%s). Ranking: %s. %d genes ranked. fgsea %s.", database_label(g$database), g$version %||% "version not recorded", g$rank_label, g$n_ranked, s$fgsea),
     if (nzchar(comparison)) paste("# Comparison:", comparison), "library(fgsea)", "",
     "x <- read.delim(\"ranked_genes.rnk\", header = FALSE)", "stats <- setNames(x[[2]], x[[1]])",
     "sets <- gmtPathways(\"gene_sets.gmt\")", "",
     paste("gsea_core <-", paste(deparse(gsea_core), collapse = "\n")), "",
     sprintf("res <- gsea_core(sets, stats, min_size = %s, max_size = %s, seed = %s)", s$min_size, s$max_size, s$seed),
+    if (!identical(s$p_adjust %||% "BH", "BH")) sprintf("res$padj <- p.adjust(res$pval, \"%s\")", s$p_adjust),
     "res$leadingEdge <- vapply(res$leadingEdge, paste, \"\", collapse = \"/\")",
     "res <- res[order(res$pval), ]", "write.csv(res, \"gsea_reproduced.csv\", row.names = FALSE)"),
     file.path(dir, "reproduce_gsea.R"))
+  write_versions(dir, g$database, g$version)
   zip_directory(dir, file)
 }

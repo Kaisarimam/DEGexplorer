@@ -151,6 +151,8 @@ app_ui <- function() {
         font-size:.86em;line-height:1.45;background:#f7f9fa;border:1px solid #e3e8ec;border-radius:3px}
       .gene-cell-plain{font-size:.9em}
     "))),
+    tags$head(help_head()),
+    tags$button(id = "dex-onoff", type = "button", "Explanations on hover: on"),
     titlePanel(div(class = "dex-title", strong("DEGexplorer"), span(" RNA-seq differential expression, pathways and genes")),
                windowTitle = "DEGexplorer"),
 
@@ -176,6 +178,7 @@ app_ui <- function() {
         tags$hr(),
 
         # ---- per-tab control blocks ----
+        gmt_ui(),
         conditionalPanel("input.tabs == 'volcano'",
           h4("Volcano plot", class = "section"),
           gene_select_controls("v"),
@@ -316,23 +319,45 @@ app_ui <- function() {
             selectInput("e_cluster", NULL, choices = c("Find clusters first" = ""))),
           conditionalPanel("input.e_gene_source == 'all'",
             checkboxInput("e_split", "Separate Up / Down panels", TRUE)),
-          selectInput("e_database", "Database", choices = without_kegg(ENRICH_DATABASES)),
-          selectInput("e_plot_type", "Plot type",
+          selectInput("e_database", "Database", choices = database_choices()),
+          radioButtons("e_method", "Test", choices = c("Hypergeometric (standard)" = "ora", "Corrected for gene length (goseq)" = "goseq")),
+          selectInput("e_background", "Background genes", choices = BACKGROUND_CHOICES),
+          conditionalPanel("input.e_background == 'custom'",
+            textAreaInput("e_bg_text", NULL, rows = 3, placeholder = "gene ids or symbols, one per line"),
+            fileInput("e_bg_file", "or a file with one gene per line", accept = c(".txt", ".csv", ".tsv")),
+            uiOutput("e_bg_note")),
+          tags$details(tags$summary(tags$strong("Cutoffs, set sizes and correction")),
+            div(class = "ctl-block",
+              numericInput("e_pvalue_cutoff", "p-value cutoff", 0.05, min = 0, max = 1, step = 0.01),
+              numericInput("e_qvalue_cutoff", "q-value cutoff", 0.2, min = 0, max = 1, step = 0.01),
+              p_adjust_control("e"), set_size_controls("e"))),
+          actionButton("e_run", "Run enrichment", class = "btn-primary btn-block"),
+          tags$hr(),
+          selectInput("e_plot_type", "Figure",
                       choices = c("Dot plot" = "dot", "Bar plot" = "bar",
                                   "Gene-concept network" = "cnet",
                                   "Enrichment map" = "emap",
-                                  "Gene-term heatmap" = "heat")),
-          numericInput("e_pvalue_cutoff", "p-value cutoff", 0.05, min = 0, max = 1, step = 0.01),
-          numericInput("e_qvalue_cutoff", "q-value cutoff", 0.2, min = 0, max = 1, step = 0.01),
+                                  "Gene-term heatmap" = "heat",
+                                  "UpSet plot (genes shared by terms)" = "upset",
+                                  "Expression heatmap of one term" = "pathway",
+                                  "Gene length bias (goseq)" = "pwf")),
+          conditionalPanel("input.e_plot_type == 'pathway'", selectizeInput("e_term", "Term", choices = NULL)),
           numericInput("e_top_terms", "Terms per panel", 15, min = 3, max = 60),
-          actionButton("e_run", "Run enrichment", class = "btn-primary btn-block"),
           label_controls("e", "Enrichment results"),
           style_controls("e"),
           export_controls("e", w = 8, h = 7),
           downloadButton("e_dl_csv", "Results table (CSV)", class = "btn-block"),
-          downloadButton("e_dl_xlsx", "Results table (Excel)", class = "btn-block")),
+          downloadButton("e_dl_xlsx", "Results table (Excel)", class = "btn-block"),
+          downloadButton("e_dl_zip", "Results, inputs and R script (.zip)", class = "btn-block")),
 
         conditionalPanel("input.tabs == 'gsea'", gsea_sidebar_ui()),
+        model_ui(),
+        conditionalPanel("input.tabs == 'settest'", settest_sidebar_ui()),
+        conditionalPanel("input.tabs == 'gsva'", gsva_sidebar_ui()),
+        conditionalPanel("input.tabs == 'spia'", spia_sidebar_ui()),
+        conditionalPanel("input.tabs == 'compare'", compare_sidebar_ui()),
+        conditionalPanel("input.tabs == 'string'", string_sidebar_ui()),
+        conditionalPanel("input.tabs == 'ids'", ids_sidebar_ui()),
 
         conditionalPanel("input.tabs == 'clusters'", clusters_sidebar_ui()),
 
@@ -466,6 +491,8 @@ app_ui <- function() {
 
         conditionalPanel("input.tabs == 'genes'", gene_explorer_sidebar_ui()),
 
+        conditionalPanel("input.tabs == 'help'", h4("Help", class = "section"), helpText("Click a term on the right to open it. The button at the top right switches the explanations on hover on and off.")),
+
         conditionalPanel("input.tabs == 'data'",
           h4("Data", class = "section"),
           helpText("Load your own study, or explore the bundled example."),
@@ -590,7 +617,8 @@ app_ui <- function() {
             h4("Genes & resources"),
             helpText("Every link opens in a new tab. Build the report for a combined, downloadable dossier."),
             DT::DTOutput("gene_link_table"),
-            hr(), h4("Report preview"), uiOutput("gene_report_preview"))),
+            hr(), h4("Report preview"), uiOutput("gene_report_preview")),
+          tabPanel("ID converter", value = "ids", br(), ids_tab_ui())),
 
           navbarMenu("Enrichment",
           tabPanel("Over-representation (ORA)", value = "enrich", br(),
@@ -599,6 +627,12 @@ app_ui <- function() {
             h4("Enriched terms"), DT::DTOutput("enrich_table")),
 
           tabPanel("GSEA", value = "gsea", br(), gsea_tab_ui()),
+          tabPanel("Tests on the counts (CAMERA, ROAST, FRY)", value = "settest", br(), settest_tab_ui()),
+          tabPanel("Scores per sample (GSVA, ssGSEA)", value = "gsva", br(), gsva_tab_ui()),
+          tabPanel("Pathway topology (SPIA)", value = "spia", br(), spia_tab_ui()),
+          tabPanel("Several comparisons", value = "compare", br(), compare_tab_ui()),
+          tabPanel("Protein network (STRING)", value = "string", br(), string_tab_ui()),
+          tabPanel("Databases and versions", value = "versions", br(), versions_tab_ui()),
 
           tabPanel("Enrichment gallery", value = "gallery", br(),
             uiOutput("gallery_status"),
@@ -608,7 +642,9 @@ app_ui <- function() {
               column(8, h4(textOutput("gallery_table_title", inline = TRUE))),
               column(4, radioButtons("x_table_scope", NULL, inline = TRUE,
                                      choices = c("Significant" = "sig", "All terms" = "all")))),
-            DT::DTOutput("gallery_table")))
+            DT::DTOutput("gallery_table"))),
+
+          tabPanel("Help", value = "help", br(), help_tab_ui())
         )
       )
     ))

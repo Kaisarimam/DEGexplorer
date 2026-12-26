@@ -6,12 +6,13 @@
 # records the computer the app was tested on, and two things in it don't suit the server:
 #   - Connect Cloud knows R up to 4.6.0. With a newer version in the file it falls back to
 #     R 4.0.5, where most of the packages don't install.
-#   - pathview is only used for KEGG maps, and KEGG is off on a public server.
+#   - pathview is only used for KEGG maps, and KEGG is off on a public server. SPIA is only
+#     needed to check results against the package.
 # Run this on the branch that Connect Cloud publishes from (connect-cloud), after merging main.
 
 out <- c(commandArgs(trailingOnly = TRUE), "renv.lock")[1]
 r_version <- "4.6.0"
-drop <- "pathview"
+drop <- c("pathview", "SPIA")
 extra <- "org.Mm.eg.db"          # mouse, next to the human annotation in install_dependencies.R
 
 lock <- jsonlite::read_json("renv.lock")

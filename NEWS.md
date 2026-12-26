@@ -1,5 +1,40 @@
 # DEGexplorer, development version
 
+## New analyses
+- Custom contrasts that combine groups, such as `(drugA + drugB)/2 - control`, with DESeq2,
+  limma-voom and edgeR.
+- 49 gene set databases in one menu for every method: Gene Ontology, KEGG, Reactome,
+  WikiPathways, BioCarta, PID, PANTHER, all MSigDB collections, transcription factor and
+  miRNA targets, disease, phenotype, cell type, tissue and drug sets. GMT files work with
+  every method.
+- goseq: over-representation analysis corrected for gene length.
+- CAMERA, FRY, MROAST and ROAST on the counts, with the design of your analysis.
+- GSVA, ssGSEA, combined z-score and PLAGE: a score per sample, tested between the groups.
+- SPIA: pathway topology with Reactome, PANTHER, WikiPathways or KEGG.
+- Several comparisons side by side, with UpSet plots of shared genes and gene sets.
+- STRING protein networks.
+- Gene ID converter and orthologs.
+- GSEA: ridge plot, UpSet plot, enrichment map, gene-concept network, expression heatmap,
+  and one more way to rank the genes.
+- Choice of background genes, set size limits and correction for multiple testing.
+
+## Help
+- Pause on a label, menu entry or table header to see what it means. "Read more" gives an
+  example, what to watch out for, and papers. The Help tab lists all explanations.
+
+## Changed results
+- The default background for over-representation analysis is now the genes with an adjusted
+  p-value. Version 1.1.0 used every gene of the count matrix for tables loaded on the Data
+  tab, and genes that DESeq2 had left out for low counts after a run on the Analysis tab. The
+  numbers differ a little; on the example data the leading terms are the same.
+- Sets of transcription factor targets with up to 5,000 genes are tested. With the limit of
+  500 used before, about half of them were left out without a message.
+
+## Other changes
+- GO enrichment gives the same numbers as `enrichGO` in clusterProfiler 4.20 and needs about a tenth
+  of the time and half the memory.
+- Every enrichment result can be downloaded as a zip file with its inputs, the version of the
+  database and an R script that repeats it.
 - The app is online at <https://kaisarimam-degexplorer.share.connect.posit.cloud>.
 - A public server runs without KEGG, because KEGG asks public services for a licence. The
   app you run yourself still has it.
