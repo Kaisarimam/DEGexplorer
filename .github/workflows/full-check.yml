@@ -40,8 +40,21 @@ jobs:
       - name: Packages from renv.lock
         run: |
           export R_LIBS_USER="$LIB"
-          Rscript -e 'if (!requireNamespace("renv", quietly = TRUE)) install.packages("renv")' \
-                  -e 'renv::consent(provided = TRUE); renv::restore(lockfile = "renv.lock", library = Sys.getenv("LIB"), repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/jammy/latest"), prompt = FALSE)'
+          Rscript - <<'EOF'
+          if (!requireNamespace("renv", quietly = TRUE)) install.packages("renv")
+          lib <- Sys.getenv("LIB")
+          want <- vapply(renv::lockfile_read("renv.lock")$Packages, `[[`, "", "Version")
+          # locked packages that are missing from the (cached) library or have another version
+          differ <- function() { have <- installed.packages(lib.loc = lib)[, "Version"]; have <- have[names(want)]; names(want)[is.na(have) | have != want] }
+          d <- setdiff(differ(), "renv"); cat(length(want), "packages in renv.lock,", length(d), "to install:", d, "\n")
+          # renv also rebuilds some packages that already have the right version, in parallel and before
+          # the packages they need are back, so it only runs when something is to be installed
+          if (length(d)) {
+            renv::consent(provided = TRUE)
+            renv::restore(lockfile = "renv.lock", library = lib, repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/jammy/latest"), prompt = FALSE)
+          }
+          d <- setdiff(differ(), "renv"); if (length(d)) stop("Not as in renv.lock: ", paste(d, collapse = ", "))
+          EOF
 
       - name: Memory and packages at the start
         run: |
