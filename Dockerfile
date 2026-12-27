@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev libbz2-dev liblzma-dev \
       libcairo2-dev libxt-dev libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev \
       libpng-dev libtiff5-dev libjpeg-dev libwebp-dev libglpk-dev libgmp3-dev libgsl-dev \
-      libhdf5-dev libuv1-dev cmake zip unzip fonts-liberation && \
+      libhdf5-dev libuv1-dev libmagick++-dev cmake zip unzip fonts-liberation && \
     rm -rf /var/lib/apt/lists/*
 
 COPY install_dependencies.R /tmp/
