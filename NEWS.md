@@ -1,4 +1,4 @@
-# DEGexplorer, development version
+# DEGexplorer 1.2.0
 
 ## New analyses
 - Custom contrasts that combine groups, such as `(drugA + drugB)/2 - control`, with DESeq2,
@@ -31,10 +31,11 @@
   500 used before, about half of them were left out without a message.
 
 ## Other changes
-- GO enrichment gives the same numbers as `enrichGO` in clusterProfiler 4.20 and needs about a tenth
-  of the time and half the memory.
-- Every enrichment result can be downloaded as a zip file with its inputs, the version of the
-  database and an R script that repeats it.
+- GO enrichment gives the same numbers as `enrichGO` in clusterProfiler 4.20, but is faster and
+  needs about half the memory.
+- Over-representation analysis, the tests on the counts, the sample scores and SPIA can be
+  downloaded as a zip file with the inputs, the version of the database and an R script that
+  repeats them, as GSEA already could. Several comparisons come with their tables and settings.
 - The app is online at <https://kaisarimam-degexplorer.share.connect.posit.cloud>.
 - A public server runs without KEGG, because KEGG asks public services for a licence. The
   app you run yourself still has it.

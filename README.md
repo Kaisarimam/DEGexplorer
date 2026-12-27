@@ -77,7 +77,7 @@ To start the app, open R in the `DEGexplorer` folder and run:
 shiny::runApp()
 ```
 
-R 4.2 or newer is recommended. Version 1.1.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
+R 4.2 or newer is recommended. Version 1.2.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
 
 If a package for one of the analysis methods is missing, the **Analysis** tab shows the command that installs it.
 
@@ -150,9 +150,9 @@ If something breaks or isn't clear, please [open an issue](https://github.com/Ka
 
 If DEGexplorer helped with your work, please cite it:
 
-> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25635401
+> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.2.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24370298
 
-That DOI is for version 1.1.0. To cite the software in general, use [10.5281/zenodo.24370298](https://doi.org/10.5281/zenodo.24370298), which always leads to the latest version. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
+That DOI always leads to the latest version. Each release also has its own DOI on the same Zenodo page, for when you need to point to the exact version you used. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
 
 Please also cite the methods and databases behind your results, such as DESeq2, clusterProfiler or MSigDB. They are listed in the [user guide](docs/user-guide.md#what-to-cite) and, with DOIs, in the **Help** tab.
 
