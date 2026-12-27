@@ -41,7 +41,8 @@ plot_with_views <- function(p, plot_id, height) {
   num <- function(v, f) ifelse(is.na(v), "NA", sprintf(f, v))
   d$.tip <- paste0("<b>", .html(d$display_gene), "</b><br>", .html(d$gene_id), "<br>log2 FC ", num(d$log2FoldChange, "%.2f"),
                    "<br>adj. P ", ifelse(is.na(d$padj), "NA", formatC(d$padj, format = "g", digits = 2)),
-                   "<br>mean expression ", num(d$baseMean, "%.1f"), if (!is.null(extra)) paste0("<br>", extra) else "")
+                   "<br>mean expression ", num(d$baseMean, "%.1f"),
+                   ifelse(has_no_reads(d), paste0("<br><b>no reads in ", .html(d$no_reads_in), ": size of the change not measurable</b>"), ""), if (!is.null(extra)) paste0("<br>", extra) else "")
   p <- plotly::plot_ly(source = source)
   lab <- c(NS = "Not significant", Down = "Down", Up = "Up")
   for (s in names(lab)) {

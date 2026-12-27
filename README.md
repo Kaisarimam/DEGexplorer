@@ -22,7 +22,7 @@ Either way, you can then:
 - compare the enrichment of several comparisons side by side, and draw a STRING protein network
 - build a report on your genes of interest, with database links and recent papers
 
-If you have transcript-level counts from Salmon, kallisto or RSEM, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
+You can start from a count table or from the output folders of Salmon, kallisto or RSEM, which the app adds up to gene counts. With transcript-level counts, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
 
 <img src="man/figures/timecourse_profiles.png" width="54%" alt="Expression of three genes over a time course in control and treated samples"> <img src="man/figures/clusters_profiles.png" width="44%" alt="Genes grouped into clusters by their expression profile over time">
 
@@ -77,7 +77,7 @@ To start the app, open R in the `DEGexplorer` folder and run:
 shiny::runApp()
 ```
 
-R 4.2 or newer is recommended. Version 1.2.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
+R 4.2 or newer is recommended. Version 1.2.1 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
 
 If a package for one of the analysis methods is missing, the **Analysis** tab shows the command that installs it.
 
@@ -150,9 +150,9 @@ If something breaks or isn't clear, please [open an issue](https://github.com/Ka
 
 If DEGexplorer helped with your work, please cite it:
 
-> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.2.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25681169
+> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.2.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25693903
 
-That DOI is for version 1.2.0. To cite the software in general, use [10.5281/zenodo.24370298](https://doi.org/10.5281/zenodo.24370298), which always leads to the latest version. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
+That DOI is for version 1.2.1. To cite the software in general, use [10.5281/zenodo.24370298](https://doi.org/10.5281/zenodo.24370298), which always leads to the latest version. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
 
 Please also cite the methods and databases behind your results, such as DESeq2, clusterProfiler or MSigDB. They are listed in the [user guide](docs/user-guide.md#what-to-cite) and, with DOIs, in the **Help** tab.
 

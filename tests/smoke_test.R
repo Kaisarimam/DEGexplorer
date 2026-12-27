@@ -21,6 +21,7 @@ for (f in c("hosting.R", "help.R", "utils_io.R", "utils_normalise.R", "utils_the
 }
 
 ok <- 0L
+has <- function(...) all(vapply(c(...), requireNamespace, NA, quietly = TRUE)); near <- function(a, b, tol = 1e-10) length(a) == length(b) && max(abs(a - b)) <= tol
 check <- function(label, expr) {
   res <- tryCatch(isTRUE(expr), error = function(e) {
     cat("FAIL ", label, " -- ", conditionMessage(e), "\n", sep = ""); FALSE
@@ -1029,6 +1030,99 @@ for (eng in names(tx_runs)) {
   }, logical(1))))
 }
 
+# ---- 18b. files that other tools write, and gene counts from quantification folders (1.2.1) -------
+
+check("a DRIMSeq-style table (gene_id, feature_id) is read, whichever column comes first", {
+  f <- tempfile(fileext = ".tsv"); g <- tempfile(fileext = ".tsv")
+  write.table(data.frame(gene_id = tx_map$gene_id, feature_id = tx_id, tx_cnt, check.names = FALSE), f, sep = "\t", row.names = FALSE)
+  write.table(data.frame(feature_id = tx_id, gene_id = tx_map$gene_id, tx_cnt, check.names = FALSE), g, sep = "\t", row.names = FALSE)
+  a <- read_transcript_matrix(f); b <- read_transcript_matrix(g)
+  identical(rownames(a$matrix), tx_id) && identical(a, b) && identical(a$tx2gene$gene_id, tx_map$gene_id) &&
+    isTRUE(all.equal(unname(a$matrix), unname(tx_cnt), check.attributes = FALSE)) && is_transcript_table(f) && is_transcript_table(g) })
+check("a transcript column with an unknown name is found, and gene tables are not taken for transcripts", {
+  f <- tempfile(fileext = ".tsv"); g <- tempfile(fileext = ".tsv"); h <- tempfile(fileext = ".tsv")
+  write.table(data.frame(gene_id = tx_map$gene_id, my_isoform = tx_id, tx_cnt, check.names = FALSE), f, sep = "\t", row.names = FALSE)
+  write.table(data.frame(gene_id = rownames(g_m), gene_name = "x", g_m, check.names = FALSE), g, sep = "\t", row.names = FALSE)
+  write.table(data.frame(gene_id = tx_map$gene_id, tx_cnt, check.names = FALSE), h, sep = "\t", row.names = FALSE)
+  e <- tryCatch(read_transcript_matrix(h), error = conditionMessage)
+  identical(rownames(read_transcript_matrix(f)$matrix), tx_id) && !is_transcript_table(g) && !is_transcript_table(h) &&
+    grepl("'gene_id' are not unique", e) && grepl("feature_id", e) && grepl("Columns found: gene_id", e) })
+
+# The same Salmon project with real TPM values, once plain and once gzipped.
+sal <- lapply(c(plain = "salmon_plain", gz = "salmon_gz"), function(x) { r <- file.path(tempdir(), x); unlink(r, recursive = TRUE); dir.create(r); r })
+set.seed(8)
+for (smp in colnames(tx_cnt)) {
+  q <- utils::read.delim(file.path(tx_root, smp, "quant.sf")); q$EffectiveLength <- pmax(q$EffectiveLength * runif(nrow(q), .7, 1.3), 20)
+  q$TPM <- q$NumReads / q$EffectiveLength; q$TPM <- 1e6 * q$TPM / sum(q$TPM)
+  for (r in sal) { dir.create(file.path(r, smp)); file.copy(file.path(tx_root, smp, "aux_info"), file.path(r, smp), recursive = TRUE) }
+  write.table(q, file.path(sal$plain, smp, "quant.sf"), sep = "\t", quote = FALSE, row.names = FALSE)
+  z <- gzfile(file.path(sal$gz, smp, "quant.sf.gz"), "w"); write.table(q, z, sep = "\t", quote = FALSE, row.names = FALSE); close(z)
+}
+q_pl <- read_quant_dirs(sal$plain); q_gz <- read_quant_dirs(sal$gz)
+check("gzipped Salmon output (quant.sf.gz) gives the same numbers as plain files, resamples included",
+      identical(q_pl, q_gz) && (is.null(q_gz$overdispersion) == !has("edgeR")) && !length(list.files(sal$gz, "^quant\\.sf$", recursive = TRUE)))
+check("RSEM and kallisto files are read when gzipped, and one RSEM folder can hold every sample", {
+  r <- file.path(tempdir(), "rsem_flat"); k <- file.path(tempdir(), "kal"); unlink(c(r, k), recursive = TRUE); dir.create(r); dir.create(k); s3 <- colnames(tx_cnt)[1:3]
+  for (i in 1:3) {
+    d <- data.frame(transcript_id = tx_id, gene_id = tx_map$gene_id, length = tx_len, effective_length = tx_len - 100, expected_count = tx_cnt[, i], TPM = 1, FPKM = 1, IsoPct = 1)
+    z <- if (i == 2) gzfile(file.path(r, paste0(s3[i], ".isoforms.results.gz")), "w") else file(file.path(r, paste0(s3[i], ".isoforms.results")), "w")
+    write.table(d, z, sep = "\t", quote = FALSE, row.names = FALSE); close(z)
+    dir.create(file.path(k, s3[i])); z <- gzfile(file.path(k, s3[i], "abundance.tsv.gz"), "w")
+    write.table(data.frame(target_id = tx_id, length = tx_len, eff_length = tx_len - 100, est_counts = tx_cnt[, i], tpm = 1), z, sep = "\t", quote = FALSE, row.names = FALSE); close(z)
+  }
+  a <- read_quant_dirs(r); b <- read_quant_dirs(k)
+  setequal(colnames(a$counts), s3) && isTRUE(all.equal(a$counts[, s3], tx_cnt[, s3])) && identical(a$tx2gene$gene_id, tx_map$gene_id) &&
+    isTRUE(all.equal(b$counts[, s3], tx_cnt[, s3])) && identical(b$tool, "kallisto") })
+
+q_g <- quant_to_genes(q_pl$counts, q_pl$abundance, q_pl$lengths, tx_map)
+check("gene counts are sums over transcripts and gene lengths are weighted by abundance", {
+  i <- tx_map$gene_id == names(which(table(tx_map$gene_id) == 4))[1]; g <- tx_map$gene_id[i][1]
+  isTRUE(all.equal(q_g$counts[g, ], colSums(q_pl$counts[i, ]))) &&
+    isTRUE(all.equal(q_g$lengths[g, ], colSums(q_pl$abundance[i, ] * q_pl$lengths[i, ]) / colSums(q_pl$abundance[i, ]))) &&
+    isTRUE(all.equal(sum(q_g$counts), sum(q_pl$counts))) && all(is.finite(q_g$lengths)) && all(q_g$lengths > 0) &&
+    identical(q_g$symbols$gene_name, tx_map$gene_name[match(q_g$symbols$gene_id, tx_map$gene_id)]) })
+if (has("tximport")) check("gene counts and lengths equal tximport's", {
+  f <- file.path(sal$gz, colnames(q_gz$counts), "quant.sf.gz"); names(f) <- colnames(q_gz$counts)
+  t <- suppressMessages(tximport::tximport(f, type = "salmon", tx2gene = tx_map[, 1:2], dropInfReps = TRUE))
+  isTRUE(all.equal(t$counts, q_g$counts[rownames(t$counts), ], tolerance = 1e-12)) && isTRUE(all.equal(t$length, q_g$lengths[rownames(t$length), ], tolerance = 1e-12)) }) else cat("skip tximport is not installed\n")
+check("missing lengths are filled as in tximport, and transcripts without a gene are reported", {
+  cn <- rbind(c(0, 10, 10), c(0, 0, 0), c(0, 0, 0), c(5, 5, 5)); ab <- cn; le <- rbind(c(100, 200, 800), c(300, 300, 300), c(500, 700, 900), c(1, 1, 1))
+  dimnames(cn) <- dimnames(ab) <- dimnames(le) <- list(paste0("T", 1:4), paste0("s", 1:3))
+  r <- quant_to_genes(cn, ab, le, data.frame(transcript_id = c("T1", "T2", "T3"), gene_id = c("G1", "G2", "G2")))
+  e <- tryCatch(quant_to_genes(cn, ab, le, data.frame(transcript_id = "X", gene_id = "G")), error = conditionMessage)
+  near(r$lengths["G1", 1], sqrt(200 * 800)) && near(r$lengths["G2", 1], 500) && near(r$lost, 100 * 15 / 35) && grepl("1 of 4 transcripts, with 42.9% of the reads", r$note) && grepl("none of the transcripts", e) })
+
+# Genes without a single read in one group (DESeq2 can report a very large fold change for them).
+nr_c <- rbind(g_m[1:60, ], none_stim = 0, none_both = 0); nr_s <- ss[match(colnames(nr_c), ss$sample), ]; nr_i <- nr_s$sample %in% inc
+nr_c["none_stim", nr_i & nr_s$condition == cons16$reference[1]] <- c(400, 250, 300, 350)[seq_len(sum(nr_i & nr_s$condition == cons16$reference[1]))]
+check("groups without reads are found, and custom and interaction comparisons name theirs", {
+  m <- rbind(a = c(0, 0, 3, 4), b = c(1, 0, 0, 0), c = c(0, 0, 0, 0)); g <- c("x", "x", "y", "y")
+  sp <- list(type = "interaction", main = "drug", modifier = "geno")
+  identical(no_reads_in(m, g, c("x", "y")), c(a = "x", b = "y", c = "x; y")) &&
+    identical(compared_groups(data.frame(reference = CUSTOM_CONTRAST, target = "(A + B)/2 - C"), NULL, c("A", "B", "C", "D")), c("A", "B", "C")) &&
+    setequal(compared_groups(model_contrast("interaction", sp, "yes", "no", "KO", "WT"), sp), c("no / WT", "yes / WT", "no / KO", "yes / KO")) &&
+    identical(compared_groups(model_contrast("within", sp, "yes", "no", "KO"), sp), c("no / KO", "yes / KO")) && is.null(compared_groups(NULL, list(type = "timecourse"))) })
+for (eng in c("deseq2", "limma", "edger", "ebseq")) {
+  if (!is.null(de_engine_missing(eng))) next
+  r <- suppressWarnings(run_de_analysis(nr_c, ss, inc, "condition", if (eng == "ebseq") character(0) else "donor", ty, cons16, eng, list(ebseq_maxround = 3)))
+  d <- r$results[[1]]; flagged <- !is.na(d$no_reads_in) & nzchar(d$no_reads_in)
+  check(paste(eng, "marks a gene without reads in one group and says so"), identical(d$no_reads_in[d$gene_id == "none_stim"], cons16$target[1]) && !any(flagged[!d$gene_id %in% c("none_stim", "none_both")]) &&
+    any(grepl("without a single read in one of the compared groups", if (eng == "deseq2") r$warnings else r$notes)) && (eng != "deseq2" || grepl("none_stim", r$warnings[1]) && any(grepl("Check these results", de_run_record(r)))))
+  if (eng == "deseq2") {
+    check("the mark reaches the exported table, the significant-genes table and the hover text", {
+      f <- tempfile(fileext = ".tsv"); .write_tsv(de_result_for_export(r, names(r$results)[1]), f); s <- standardise_de_table(read_table_auto(f))$data
+      cl <- classify_degs(s, 0.05, 1, 0); t <- deg_display_table(significant_degs(cl))
+      sum(has_no_reads(s)) == sum(flagged) && identical(t[["No reads in"]][t$Gene == "none_stim"], cons16$target[1]) && "no_reads_in" %in% colnames(de_full_table(cl)) &&
+        !"No reads in" %in% colnames(deg_display_table(cl[!has_no_reads(cl), ])) &&
+        (!requireNamespace("plotly", quietly = TRUE) || grepl("no reads in", paste(unlist(lapply(plotly::plotly_build(live_volcano(cl, .05, 1, DEG_COLOURS, character(0), default_style()))$x$data, `[[`, "text")), collapse = " "))) })
+    check("the exported script writes the same mark", {
+      z <- tempfile(fileext = ".zip"); write_de_bundle(r, z, qc = FALSE); ex <- tempfile(); dir.create(ex); utils::unzip(z, exdir = ex)
+      owd <- setwd(ex); st <- system2(file.path(R.home("bin"), "Rscript"), "reproduce.R", stdout = FALSE, stderr = FALSE); setwd(owd)
+      b <- utils::read.delim(list.files(file.path(ex, "reproduced"), paste0("^", names(r$results)[1], "\\."), full.names = TRUE), colClasses = c(no_reads_in = "character"))
+      st == 0 && identical(b$no_reads_in[match(d$gene_id, b$gene_id)], d$no_reads_in) })
+  }
+}
+
 # ---- 19. differential transcript usage (DTU) -------------------------------------------
 
 # Planted isoform switches: 40 multi-isoform genes change their transcripts' shares in stim.
@@ -1175,6 +1269,18 @@ for (eng in names(dtu_runs)) {
                  function(cl) isTRUE(all.equal(a[[cl]], num(b[[cl]][m]), tolerance = 1e-8)), logical(1)))
   }, logical(1))))
 }
+
+if (!is.null(dtu_runs$saturn)) check("satuRn says what its choice of p-values does, and warns when the empirical ones hide the genes", {
+  # half of the genes switch, in every replicate alike: the empirical null then takes the changes as normal
+  set.seed(21); G <- 500; t2 <- data.frame(transcript_id = sprintf("U%04d", 1:(2 * G)), gene_id = rep(sprintf("GU%03d", 1:G), each = 2), gene_name = NA, transcript_name = NA, transcript_biotype = NA)
+  sh <- runif(G, .3, .7); up <- sample(c(-1, 1), G, TRUE) * runif(G, .02, .25); ge <- runif(G, 500, 3000)
+  mu <- function(p) as.vector(rbind(ge * p, ge * (1 - p))); x <- sapply(1:6, function(j) rnbinom(2 * G, mu = mu(if (j <= 3) sh else sh + up), size = 60)); dimnames(x) <- list(t2$transcript_id, paste0("s", 1:6))
+  sh2 <- data.frame(sample = colnames(x), condition = rep(c("a", "b"), each = 3)); cn <- data.frame(id = "b_vs_a", variable = "condition", reference = "a", target = "b")
+  f <- function(p) suppressWarnings(run_de_analysis(x, sh2, sh2$sample, "condition", contrasts = cn, types = list(condition = "factor"), engine = "saturn", options = list(feature_level = "dtu", saturn_pvalues = p), transcripts = list(tx2gene = t2)))
+  e <- f("empirical"); r <- f("regular"); n <- function(r) dtu_gene_count(r$results[[1]], 0.05); cat("     satuRn, many switches: empirical", n(e), "regular", n(r), "of", G, "\n"); cat("    ", grep("^satuRn, b_vs_a", e$notes, value = TRUE), "\n")
+  want <- sprintf("%d gene(s) at gene-level FDR 5%% with empirical p-values and %d with regular ones", n(e), n(r))
+  any(grepl(want, e$notes, fixed = TRUE)) && any(grepl(want, r$notes, fixed = TRUE)) && !length(r$warnings) && n(r) > 100 && n(e) < n(r) / 10 &&
+    length(e$warnings) == 1 && grepl("does not show that transcript usage is unchanged", e$warnings) && any(grepl("Check these results", de_run_record(e))) })
 
 # ---- 20. interaction and time-course designs ------------------------------------------
 
@@ -1485,7 +1591,6 @@ check("labels sort by the numbers in them and references are guessed", identical
 
 # ---- gene set methods, custom contrasts, help texts ---------------------------------------------
 # Every method is compared with a direct call of the package it is based on, or with the formula.
-has <- function(...) all(vapply(c(...), requireNamespace, NA, quietly = TRUE)); near <- function(a, b, tol = 1e-10) length(a) == length(b) && max(abs(a - b)) <= tol
 x50 <- standardise_de_table(deseq_raw)$data; bg50 <- enrichment_background(x50); cl50 <- classify_degs(x50, .05, 1, 0); sig50 <- cl50$gene_id[cl50$status != "NS"]; map50 <- enrichment_symbol_map(x50)
 gmt50 <- tempfile(fileext = ".gmt"); isg <- c("IFIT1","IFIT2","IFIT3","MX1","MX2","OAS1","OAS2","OAS3","ISG15","IFI6","IFI27","IFI44","RSAD2","XAF1","IRF7","STAT1","STAT2","ADAR","IFNAR1","JAK1")
 set.seed(3); expr50 <- x50$display_gene[!is.na(x50$padj) & nzchar(x50$display_gene)]
@@ -1573,6 +1678,32 @@ if (has("shiny", "DT", "shinyjs", "colourpicker", "shinythemes")) check("every c
   grab <- function(p) sub('.* id="([^"]+)".*', "\\1", unlist(regmatches(u, gregexpr(p, u))))   # plain patterns: older PCRE versions refuse look-behind of varying length
   id <- unique(c(grab('<(input|select|textarea) id="[^"]+"'), grab('<select class="shiny-input-select" id="[^"]+"'), grab('<div id="[^"]+" class="form-group shiny-input-(radio|checkbox)group')))
   k <- unlist(lapply(hp, `[[`, "i")); suf <- sub("^\\*", "", k[startsWith(k, "*")]); miss <- id[!id %in% k & !vapply(id, function(z) any(endsWith(z, suf)), NA)]; miss <- setdiff(miss, "dex-search"); if (length(miss)) cat("not explained:", miss, "\n"); length(id) > 300 && !length(miss) })
+
+# The interface: quantification folders used for genes and for transcripts, with the design kept.
+if (has("shiny", "DT", "shinyjs", "colourpicker", "shinythemes", "DESeq2")) check("Salmon folders give gene counts in the app once a map is loaded, and serve transcripts too", {
+  e <- new.env(); suppressPackageStartupMessages(source(file.path(root, "app.R"), chdir = TRUE, local = e)); I <- shiny::isolate; res <- logical(0)
+  up <- function(x) { f <- tempfile(fileext = ".tsv"); write.table(x, f, sep = "\t", quote = FALSE, row.names = FALSE); list(name = "file.tsv", size = 1, type = "", datapath = f) }
+  sheet_file <- tempfile(fileext = ".csv"); utils::write.csv(ss_tx[, c("sample", "condition", "donor")], sheet_file, row.names = FALSE); con_file <- tempfile(fileext = ".csv"); utils::write.csv(cons16[1, ], con_file, row.names = FALSE)
+  utils::capture.output(suppressWarnings(suppressMessages(shiny::testServer(e$dex$app_server, {
+    av <- analysis_state$av
+    session$setInputs(padj_cutoff = 0.05, lfc_cutoff = 1, basemean_cutoff = 0, a_level = "gene", a_engine = "deseq2", a_design = "groups", a_filter_mode = "group", a_min_abundance = 10, a_indep = TRUE, a_cooks = TRUE, a_shrink = "none")
+    session$setInputs(a_quant_path = sal$gz, a_quant_read = 1)
+    res["waits for a map"] <<- is.null(I(av$counts)) && identical(I(av$quant_as), "waiting") && grepl("need a transcript-to-gene map", output$a_quant_status$html)
+    session$setInputs(a_tx2gene = up(tx_map))
+    res["gene counts"] <<- isTRUE(all.equal(I(av$counts), q_g$counts)) && isTRUE(all.equal(I(av$len_file), q_g$lengths)) && identical(I(av$quant_as), "gene") && grepl("added up to genes", I(av$source))
+    session$setInputs(a_load_sheet = list(name = "s.csv", size = 1, type = "", datapath = sheet_file)); session$setInputs(a_include = inc, a_main = "condition", a_covars = "donor", a_length_offset = TRUE)
+    session$setInputs(a_load_contrasts = list(name = "c.csv", size = 1, type = "", datapath = con_file)); session$setInputs(a_run = 1); g <- I(av$result)
+    direct <- run_de_analysis(q_g$counts, ss_tx, inc, "condition", "donor", ty, cons16[1, ], "deseq2", list(length_offset = TRUE), lengths = q_g$lengths)
+    res["run equals the direct call"] <<- identical(g$level, "gene") && isTRUE(g$length_offset) && isTRUE(all.equal(g$results[[1]]$pvalue[order(g$results[[1]]$gene_id)], direct$results[[1]]$pvalue[order(direct$results[[1]]$gene_id)])) && any(grepl("as in tximport", g$notes))
+    session$setInputs(a_level = "transcript")
+    res["transcripts, design kept"] <<- isTRUE(all.equal(I(av$counts), q_gz$counts)) && nrow(I(av$contrasts)) == 1 && "donor" %in% colnames(I(av$sheet)) && identical(I(av$include), inc) && !is.null(I(av$result))
+    session$setInputs(a_explore_cmp = cons16$id[1], a_explore = 1)
+    res["the earlier gene run can still be explored"] <<- identical(rownames(I(rv$counts)), rownames(q_g$counts)) && identical(rownames(I(rv$lengths)), rownames(q_g$counts))
+    session$setInputs(a_level = "gene"); res["back to genes"] <<- isTRUE(all.equal(I(av$counts), q_g$counts))
+    f <- up(data.frame(gene_id = tx_map$gene_id, feature_id = tx_id, tx_cnt, check.names = FALSE)); session$setInputs(a_counts = f)
+    res["a transcript table is not cut down to genes"] <<- identical(rownames(I(av$counts)), tx_id) && is.null(I(av$quant))
+  }))))
+  if (!all(res)) cat("     failed:", names(res)[!res], "\n"); length(res) == 7 && all(res) })
 
 # runApp() would otherwise source R/*.R alphabetically before app.R, and
 # annotation_sources.R needs organisms.R first.

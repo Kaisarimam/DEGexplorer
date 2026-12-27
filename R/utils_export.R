@@ -288,10 +288,14 @@ deg_display_table <- function(df, digits = 3) {
     Status          = as.character(df$status),
     check.names = FALSE, stringsAsFactors = FALSE
   )
+  if (any(has_no_reads(df))) out$`No reads in` <- ifelse(has_no_reads(df), as.character(df$no_reads_in), "")
   out <- out[order(df$padj, na.last = TRUE), , drop = FALSE]
   rownames(out) <- NULL
   out
 }
+
+#' Rows marked by flag_no_reads() (no reads in one of the compared groups).
+has_no_reads <- function(df) if (is.null(df$no_reads_in)) logical(nrow(df)) else !is.na(df$no_reads_in) & nzchar(df$no_reads_in)
 
 #' Column definition that shows p-values in scientific notation. The column itself stays
 #' numeric, so sorting and filtering work on the value and not on its text.

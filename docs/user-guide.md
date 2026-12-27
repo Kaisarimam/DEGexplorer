@@ -147,6 +147,16 @@ Before it runs, the app checks the design. It reports missing values, covariates
 
 The first comparison opens in the other tabs. To switch, choose another one and press **Explore this comparison**, or use **Comparison shown** in the sidebar, which is available on every tab.
 
+### Gene counts from Salmon, kallisto or RSEM
+
+You don't need a gene count table if you have the output folders of your quantification tool. Open *Or read the output of Salmon, kallisto or RSEM* under the count matrix, type the path of the folder or upload it as a `.zip`, and press **Read quantifications**. The app adds the transcripts up to genes.
+
+Salmon and kallisto also need a transcript-to-gene map: a `tx2gene` table, or a GTF, which you can download in the app. RSEM files name the gene themselves. Use the annotation the quantification was made with. The app tells you how many transcripts, and what share of the reads, had no gene in the map.
+
+The calculation is the one of tximport (Soneson, Love & Robinson 2015): the counts of a gene are the sum over its transcripts, and its length in each sample is the average of its transcripts' effective lengths, weighted by their abundance. The app switches on **Gene-length offsets**, so DESeq2 and edgeR correct for a change in transcript length between samples. Switch them off for 3' tag sequencing (such as QuantSeq), where the number of reads doesn't depend on the length. limma-voom doesn't use the offsets.
+
+If you switch **Analysis** to transcripts afterwards, the app uses the same files for DTE and DTU and keeps your samples, variables and comparisons.
+
 ### The four methods
 
 | Method | Test | Main options | Matrix used for PCA and heatmaps |
@@ -185,6 +195,12 @@ Fold-change shrinkage is available with ashr, apeglm or normal. Genes with few c
 With apeglm, swapping the two groups doesn't give exactly the opposite result for genes with low counts. This is how apeglm works. If you need symmetric results, use ashr or normal.
 
 Gene-length offsets work in DESeq2 and edgeR. If you load lengths measured per sample, such as `rsem.merged.gene_lengths.tsv` or Salmon's effective lengths, the model accounts for them in the same way as tximport. A single length per gene cancels out of every comparison, so the app leaves it out and tells you.
+
+### Genes without reads in one group
+
+When a gene has no reads at all in one of the compared groups, the size of its fold change cannot be measured, because one side is zero. DESeq2 can then report a very large fold change with a small p-value, even if the reads come from only one or two samples.
+
+The column `no_reads_in` in every results table names the empty group. If significant genes are affected, the app says so above the results of a DESeq2 run, under the volcano and MA plots, and in the run record. The other methods add a small number to zero counts, so their fold changes stay moderate; there the run notes mention it. Look at the counts in the Gene explorer before you use these genes. For an interaction, the column names every empty combination of the two factors. Time courses compare curves, not groups, and have no such column.
 
 ### Recommended settings
 
@@ -263,11 +279,11 @@ Set **Analysis** to *Transcript expression (DTE)* to test each transcript for a 
 
 ### Input
 
-The best input is the output folder of your quantification tool, with one folder per sample: Salmon (`quant.sf`), kallisto (`abundance.tsv`) or RSEM (`*.isoforms.results`). Type the path to the folder, or upload it as a `.zip`.
+The best input is the output folder of your quantification tool: Salmon (`quant.sf`) and kallisto (`abundance.tsv`) with one folder per sample, or RSEM (`*.isoforms.results`), in one folder or in several. Files ending in `.gz` are read too. Type the path to the folder, or upload it as a `.zip`.
 
 From these files the app reads the counts and the effective length of each transcript in each sample. If you ran the quantification with resampling, it also reads how uncertain each transcript's count is. The options are `--numGibbsSamples 50` or `--numBootstraps` in Salmon and `-b` in kallisto. edgeR and limma work best with this information.
 
-You can also upload a merged table such as `salmon.merged.transcript_counts.tsv`. Use the estimated counts, not TPM or scaled counts.
+You can also upload a merged table such as `salmon.merged.transcript_counts.tsv`. Use the estimated counts, not TPM or scaled counts. The transcript column can be called `transcript_id`, `feature_id` (as in DRIMSeq), `isoform_id`, `target_id` or `tx`. With another name, the app takes the text column in which every value is unique.
 
 The app has to know which gene each transcript belongs to. It takes this from the `gene_id` column of your counts, a GTF, or a two-column `tx2gene` table. Long GENCODE ids (`ENST…|ENSG…|…`) are split automatically.
 
@@ -315,6 +331,8 @@ edgeR uses its newer `diffSplice` function from version 4.6, and `diffSpliceDGE`
 ### Which one should I use?
 
 Use edgeR diffSplice unless you have a reason not to. In the benchmarks of Baldoni et al. (2025), only the edgeR and limma methods controlled the false discovery rate in every scenario, and edgeR with Simes p-values found the most true changes. DRIMSeq gave too many false positives, and so did DEXSeq with three samples per group. satuRn was cautious with fewer than about ten samples per group.
+
+satuRn offers two kinds of p-values. The empirical ones, its default, are calibrated on the bulk of the transcripts, on the assumption that most do not change. When many transcripts change, or when the variance between replicates is underestimated, the calibration can remove real changes and leave no significant gene. The run notes give the number of genes for both kinds, and the app warns you when the empirical p-values find less than a tenth of the genes that the regular ones find. Regular p-values find more, but can give more false positives. If the two differ a lot, compare with edgeR diffSplice.
 
 ### Count types
 
