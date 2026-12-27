@@ -213,6 +213,7 @@ de_run_record <- function(res, padj_cutoff = 0.05, lfc_cutoff = 1, source = NULL
     md_table(cmp),
     "", "## Settings", "",
     md_table(data.frame(Setting = names(set), Value = unname(set))),
+    if (length(res$warnings)) c("", "## Check these results", "", paste("-", res$warnings)),
     if (length(res$notes)) c("", "## Notes", "", paste("-", res$notes)),
     "", "## Software", "",
     md_table(data.frame(Package = names(vers), Version = unname(vers))),
@@ -332,6 +333,13 @@ de_reproduce_script <- function(res) {
         "  df",
         "}")
   }
+  if (length(res$compared)) {
+    add("# Mark rows without a single read in one of the compared groups: their fold change has no upper limit",
+        paste("no_reads_in <-", paste(deparse(no_reads_in), collapse = "\n")),
+        sprintf("cells <- %s", if (is.null(res$spec)) "as.character(coldata[[main]])" else
+          sprintf("paste(coldata[[%s]], coldata[[%s]], sep = \" / \")", .dq(res$spec$main), .dq(res$spec$modifier))),
+        sprintf("compared <- %s", .dq(res$compared)))
+  }
   add("save_result <- function(df, id) {")
   if (tx) add(
       "  a <- tx2gene[match(df$gene_id, tx2gene$transcript_id), , drop = FALSE]",
@@ -339,6 +347,7 @@ de_reproduce_script <- function(res) {
       "                   transcript_name = a$transcript_name, transcript_biotype = a$transcript_biotype,",
       "                   df[, -1, drop = FALSE], check.names = FALSE)",
       if (use_stager) sprintf("  df <- stage_wise_dte(df, %s)", format(o$stager_alpha %||% 0.05)))
+  if (length(res$compared)) add("  df$no_reads_in <- unname(no_reads_in(counts, cells, compared[[id]])[df$gene_id])")
   add("  df <- df[order(df$pvalue, na.last = TRUE), , drop = FALSE]",
       if (tx) "  colnames(df)[1] <- \"transcript_id\"",
       sprintf("  write.table(df, file.path(\"reproduced\", paste0(id, \".%s.results.tsv\")),", eng_file),
@@ -425,7 +434,7 @@ de_reproduce_script <- function(res) {
     }
     add("  save_result(out, cr$id)", "}")
     tr <- if (identical(o$transform, "rlog")) sprintf("rlog(dds, blind = %s)", isTRUE(o$blind)) else
-      sprintf("vst(dds, blind = %s)", isTRUE(o$blind))
+      sprintf("%s(dds, blind = %s)", if (length(res$kept) >= 1000) "vst" else "varianceStabilizingTransformation", isTRUE(o$blind))
     add("", "write.table(data.frame(gene_id = rownames(dds), counts(dds, normalized = TRUE), check.names = FALSE),",
         "            file.path(\"reproduced\", \"normalised_counts.tsv\"), sep = \"\\t\", quote = FALSE, row.names = FALSE)",
         sprintf("write.table(data.frame(gene_id = rownames(dds), assay(%s), check.names = FALSE),", tr),

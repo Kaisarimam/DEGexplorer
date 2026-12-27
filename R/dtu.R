@@ -356,7 +356,7 @@ dtu_engine_saturn <- function(counts, cd, main, covariates, gene, contrasts, pva
     L[, k] <- dtu_contrast(design, main, contrasts$target[k], contrasts$reference[k])
   se <- satuRn::testDTU(object = se, contrasts = L, diagplot1 = FALSE, diagplot2 = FALSE, sort = FALSE)
   rd <- SummarizedExperiment::rowData(se)
-  tabs <- list(); notes <- character(0)
+  tabs <- list(); notes <- character(0); warn <- character(0)
   for (k in seq_len(nrow(contrasts))) {
     r <- as.data.frame(rd[[paste0("fitDTUResult_", contrasts$id[k])]])
     use_emp <- identical(pvalues, "empirical") && any(is.finite(r$empirical_pval))
@@ -364,6 +364,25 @@ dtu_engine_saturn <- function(counts, cd, main, covariates, gene, contrasts, pva
       notes <- c(notes, sprintf("satuRn could not compute empirical p-values for %s; the regular ones are used.", contrasts$id[k]))
     p <- if (use_emp) r$empirical_pval else r$pval
     q <- dtu_per_gene_qvalue(p, gene)
+    if (any(is.finite(r$empirical_pval))) {
+      # What the choice of p-values does here. The empirical ones are normal quantiles recentred
+      # and divided by the spread (SD) that satuRn takes as normal; without a correction it is 1.
+      n_sig <- function(x) sum(dtu_per_gene_qvalue(x, gene) <= 0.05, na.rm = TRUE)
+      n_emp <- n_sig(r$empirical_pval); n_reg <- n_sig(r$pval)
+      z <- stats::qnorm(r$pval / 2) * sign(r$t); ze <- stats::qnorm(r$empirical_pval / 2) * sign(r$t)
+      use <- which(is.finite(z) & is.finite(ze)); a <- use[which.min(z[use])]; b <- use[which.max(z[use])]
+      s <- (z[b] - z[a]) / (ze[b] - ze[a])
+      notes <- c(notes, sprintf(
+        "satuRn, %s: %d gene(s) at gene-level FDR 5%% with empirical p-values and %d with regular ones. satuRn took a spread (SD) of %.2f as normal for the test statistics of unchanged transcripts; without a correction it is 1.",
+        contrasts$id[k], n_emp, n_reg, s))
+      if (use_emp && n_reg > 0 && n_emp < n_reg / 10) warn <- c(warn, sprintf(paste(
+        "satuRn, %s: %s with the empirical p-values used here, but %d with satuRn's regular p-values. This does not show",
+        "that transcript usage is unchanged. satuRn calibrates its empirical p-values on the bulk of the transcripts and took",
+        "a spread (SD) of %.1f as normal, where 1 is expected. That happens when many transcripts change, or when the",
+        "variance between replicates is underestimated. Run edgeR diffSplice for comparison, or choose 'Regular' under satuRn",
+        "p-values; regular p-values find more but can give more false positives."), contrasts$id[k],
+        if (n_emp == 0) "no gene is significant" else sprintf("only %d gene(s) are significant", n_emp), n_reg, s))
+    }
     cols <- which(cd[[main]] %in% c(contrasts$reference[k], contrasts$target[k]))
     tabs[[contrasts$id[k]]] <- data.frame(
       gene_id = rownames(counts), parent_gene_id = gene, baseMean = dtu_base_mean(counts, cols),
@@ -372,7 +391,7 @@ dtu_engine_saturn <- function(counts, cd, main, covariates, gene, contrasts, pva
       gene_pvalue = NA_real_, gene_padj = as.numeric(q[gene]),
       log_odds_ratio = r$estimates, se = r$se, stringsAsFactors = FALSE)
   }
-  list(tables = tabs, qc = list(), notes = notes, screen_adjusted = TRUE)
+  list(tables = tabs, qc = list(), notes = notes, warnings = warn, screen_adjusted = TRUE)
 }
 
 #' edgeR quasi-likelihood DTU (Baldoni et al. 2025): diffSplice on a glmQLFit,
@@ -470,11 +489,11 @@ dtu_engine_limma <- function(counts, cd, main, covariates, gene, contrasts, gene
 #' @param gene    parent gene of each row of counts
 #' @param opts    list: filter, min_gene_expr, min_feature_expr, min_feature_prop,
 #'                gene_test, robust, sd_filter, saturn_pvalues, seed, stager, stager_alpha
-#' @return list(results, kept, filter, qc, notes)
+#' @return list(results, kept, filter, qc, notes, warnings)
 dtu_run <- function(counts, cd, main, covariates, contrasts, engine, gene, opts, progress = NULL) {
   tick <- function(f, d) if (is.function(progress)) progress(f, d)
   gene <- ifelse(is.na(gene) | gene == "", rownames(counts), gene)
-  results <- list(); qc <- list(); notes <- character(0); kept <- character(0); fdesc <- NULL
+  results <- list(); qc <- list(); notes <- character(0); warn <- character(0); kept <- character(0); fdesc <- NULL
   finish <- function(tab, ref_cols, tgt_cols, cnt, screen_adjusted) {
     pr <- dtu_props(cnt[tab$gene_id, , drop = FALSE], tab$parent_gene_id, ref_cols, tgt_cols)
     tab$prop_reference <- pr$prop_reference; tab$prop_target <- pr$prop_target
@@ -521,10 +540,10 @@ dtu_run <- function(counts, cd, main, covariates, contrasts, engine, gene, opts,
       results[[cr$id]] <- finish(out$tables[[cr$id]], which(grp == cr$reference), which(grp == cr$target),
                                  x, out$screen_adjusted)
     }
-    kept <- unique(unlist(lapply(results, function(d) d$gene_id))); qc <- out$qc; notes <- c(notes, out$notes)
+    kept <- unique(unlist(lapply(results, function(d) d$gene_id))); qc <- out$qc; notes <- c(notes, out$notes); warn <- out$warnings
   }
   for (id in names(results)) rownames(results[[id]]) <- NULL
-  list(results = results, kept = kept, filter = fdesc, qc = qc, notes = notes)
+  list(results = results, kept = kept, filter = fdesc, qc = qc, notes = notes, warnings = warn)
 }
 
 DTU_CORE_FUNS <- c("dtu_fn", "dtu_counts", "dtu_filter_drimseq", "dtu_drop_singletons", "dtu_filter",
@@ -645,7 +664,7 @@ run_dtu_analysis <- function(counts, sheet, included, main, covariates = charact
        results = out$results,
        transformed = log2(t(t(xk) / lib * 1e6) + 1), transform_label = "log2(CPM + 1)",
        normalised = t(t(xk) / sf), size_factors = sf,
-       notes = notes, versions = vers,
+       notes = notes, warnings = out$warnings, versions = vers,
        kept = keep_rows, n_input = nrow(counts), counts = x,
        formula = paste(deparse(design_formula(main, covariates)), collapse = ""),
        filter = out$filter, coldata = cd, main = main, qc = qc,

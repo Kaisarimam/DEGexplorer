@@ -5,7 +5,7 @@
 
 #' Annotation columns worth carrying into a full results table, when present.
 DE_ANNOTATION_COLS <- c("gene_biotype", "gene_type", "biotype", "chromosome", "start", "end",
-                        "strand", "description", "entrezid", "entrez_id")
+                        "strand", "description", "entrezid", "entrez_id", "no_reads_in")
 
 #' The complete DE table at full precision: statistics, status against the
 #' current thresholds, then any annotation columns the table carries.

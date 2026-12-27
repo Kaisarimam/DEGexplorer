@@ -1,3 +1,30 @@
+# DEGexplorer 1.2.1
+
+## Reading files
+- Gene counts from the output folders of Salmon, kallisto or RSEM. The app adds the transcripts
+  up to genes and uses the average transcript lengths as offsets, as tximport does. The same
+  files then serve transcript expression and usage, and the design is kept.
+- Quantification files ending in `.gz`, such as `quant.sf.gz`, are found and read, including
+  Salmon's resamples.
+- Transcript tables with the column `feature_id`, as DRIMSeq uses, are recognised. If the
+  transcript column has another name, the app finds it by its unique values. The error message
+  names the columns.
+- RSEM output with all samples in one folder: every sample is read. Before, only the first one
+  was read.
+- A table with one row per transcript that is loaded for a gene analysis is recognised as a
+  transcript table. Before, one transcript per gene was kept without a message.
+
+## Results
+- Genes without reads in one of the compared groups are marked in the new column `no_reads_in`.
+  The size of their fold change cannot be measured, and DESeq2 can report a very large one with
+  a small p-value. The app warns when significant genes are affected.
+- satuRn: the run notes say how many genes the empirical and the regular p-values find, and the
+  app warns when the empirical ones, the default, hide most of them.
+
+## Other changes
+- The exported DESeq2 script also runs to the end with fewer than 1,000 genes.
+- Fold changes, p-values and all other columns are the same as in version 1.2.0.
+
 # DEGexplorer 1.2.0
 
 ## New analyses

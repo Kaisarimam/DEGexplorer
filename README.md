@@ -22,7 +22,7 @@ Either way, you can then:
 - compare the enrichment of several comparisons side by side, and draw a STRING protein network
 - build a report on your genes of interest, with database links and recent papers
 
-If you have transcript-level counts from Salmon, kallisto or RSEM, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
+You can start from a count table or from the output folders of Salmon, kallisto or RSEM, which the app adds up to gene counts. With transcript-level counts, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
 
 <img src="man/figures/timecourse_profiles.png" width="54%" alt="Expression of three genes over a time course in control and treated samples"> <img src="man/figures/clusters_profiles.png" width="44%" alt="Genes grouped into clusters by their expression profile over time">
 
@@ -77,7 +77,7 @@ To start the app, open R in the `DEGexplorer` folder and run:
 shiny::runApp()
 ```
 
-R 4.2 or newer is recommended. Version 1.2.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
+R 4.2 or newer is recommended. Version 1.2.1 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
 
 If a package for one of the analysis methods is missing, the **Analysis** tab shows the command that installs it.
 

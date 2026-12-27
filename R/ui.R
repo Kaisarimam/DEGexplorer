@@ -581,6 +581,7 @@ app_ui <- function() {
 
           tabPanel("Volcano", value = "volcano", br(),
             plot_with_views("v", "volcano_plot", "640px"),
+            uiOutput("v_no_reads"),
             hr(), h4("Significant genes"), DT::DTOutput("volcano_table"),
             fluidRow(
               column(3, downloadButton("v_dl_table", "Significant genes (CSV)", class = "btn-block")),
@@ -590,6 +591,7 @@ app_ui <- function() {
 
           tabPanel("MA", value = "ma", br(),
             plot_with_views("m", "ma_plot", "640px"),
+            uiOutput("m_no_reads"),
             hr(), h4("Significant genes"), DT::DTOutput("ma_table")),
 
           tabPanel("Scatter", value = "scatter", br(),

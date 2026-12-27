@@ -708,6 +708,17 @@ app_server <- function(input, output, session) {
                                                    collect_style(input, "p"), ttl("p", "Principal component analysis")))
     output$p_clicked <- renderUI(helpText("Hover for the sample's details, drag to zoom, double-click to reset."))
   }
+  # Under the volcano and MA plots: significant genes without reads in one group (see flag_no_reads()).
+  no_reads_note <- function() {
+    d <- significant_degs(de_classified()); d <- d[has_no_reads(d), , drop = FALSE]
+    if (!nrow(d)) return(NULL)
+    d <- d[order(-abs(d$log2FoldChange)), ]
+    div(class = "note-warn", style = "font-size:.88em", sprintf(
+      "%d of the significant points: no reads in one of the compared groups, so the size of the fold change cannot be measured (largest, log2: %s). The table below names the group.",
+      nrow(d), paste(sprintf("%s %.1f", utils::head(d$display_gene, 3), utils::head(d$log2FoldChange, 3)), collapse = ", ")))
+  }
+  output$v_no_reads <- renderUI(no_reads_note())
+  output$m_no_reads <- renderUI(no_reads_note())
   output$volcano_table <- DT::renderDT({
     t <- deg_display_table(significant_degs(de_classified()))
     DT::datatable(t, rownames = FALSE, selection = "none",

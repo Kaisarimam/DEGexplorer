@@ -224,7 +224,7 @@ standardise_de_table <- function(df, overrides = list()) {
   # and the gene becomes parent_gene_id (used to map transcripts to genes for enrichment).
   if (anyDuplicated(df[[mapping$gene_id]]) && !"parent_gene_id" %in% colnames(df)) {
     k <- .norm_key(colnames(df))
-    txc <- colnames(df)[match(.norm_key(c("transcript_id", "tx", "txid", "target_id", "isoform_id", "transcript")), k)]
+    txc <- colnames(df)[match(.norm_key(c("transcript_id", "tx", "txid", "target_id", "isoform_id", "transcript", "feature_id")), k)]
     txc <- txc[!is.na(txc) & txc != mapping$gene_id][1]
     if (!is.na(txc) && !anyDuplicated(df[[txc]])) {
       df$parent_gene_id <- as.character(df[[mapping$gene_id]])

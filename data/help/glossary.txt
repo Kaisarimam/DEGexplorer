@@ -449,10 +449,18 @@ t: DRIMSeq
 s: A fast method for transcript usage that scales to thousands of samples.
 d: It fits a quasi-binomial model per transcript and can calibrate its p-values with an empirical null distribution.
 e: Usage tests across 5,000 single cells finish in minutes.
-w: With few replicates it is conservative and finds fewer switches.
+w: With few replicates it is conservative and finds fewer switches. The empirical p-values assume that most transcripts do not change; in a strong comparison they can find nothing. The results show how many genes the empirical and the regular p-values find.
 r: gilis2021
 i: a_saturn_p
 t: satuRn
+
+@noreads | No reads in one group | Differential expression
+s: The gene has no reads at all in one of the compared groups, so the size of its fold change cannot be measured.
+d: A fold change divides one group by the other. When one side is zero, the true fold change could be any large number. DESeq2 then reports whatever value its fit reaches, sometimes above 20 on the log2 scale, and the p-value can be very small even if only a few samples have reads.
+e: 0, 0, 0 reads in the control and 400, 0, 350 in the treated samples. The column no_reads_in says "control".
+w: Such a gene can be truly switched on, or be driven by one or two samples. Look at its counts in the Gene explorer. Shrunken fold changes (ashr or apeglm) are better for ranking.
+r: love2014 zhu2019
+t: no_reads_in; No reads in
 
 @stager | Stage-wise testing (stageR) | Transcripts
 s: First finds the genes in which something changes, then the transcripts within those genes.
@@ -981,8 +989,8 @@ r: love2018 soneson2015
 i: a_dtu_min_gene a_dtu_min_tx a_dtu_min_prop a_drimseq_sd
 
 @quant | Importing Salmon, kallisto or RSEM output | Data
-s: Reads the quantification folder of each sample and adds transcripts up to genes.
-d: The quantifiers write one folder or file per sample. The app reads them and uses the transcript-to-gene map (tx2gene, or a GTF file) to get gene counts and average lengths. Resamples (Gibbs or bootstrap) are read as well when they exist.
+s: Reads the quantification of each sample, for transcripts or added up to genes.
+d: The quantifiers write one folder or file per sample. For transcripts the app uses the counts as they are. For genes it adds up the transcripts with the transcript-to-gene map (tx2gene, or a GTF file) and averages their lengths, as tximport does. Files ending in .gz are read too. Resamples (Gibbs or bootstrap) are read as well when they exist.
 e: A folder with S1/quant.sf, S2/quant.sf and S3/quant.sf gives a count matrix with the columns S1, S2 and S3.
 w: The map must come from the same annotation as the index used for quantification, or transcripts are lost.
 r: patro2017 soneson2015

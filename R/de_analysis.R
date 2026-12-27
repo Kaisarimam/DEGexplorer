@@ -327,6 +327,61 @@ de_default_options <- function() {
   )
 }
 
+#' Groups without a single read, for every row of a count matrix.
+#'
+#' When one of the compared groups has no reads, the fold change has no upper limit, so its
+#' size cannot be measured. DESeq2 can then report a very large one with a small p-value.
+#' @param group    group of each column of `counts`
+#' @param compared the groups that take part in the comparison
+#' @return named character vector: "" or the empty groups, separated by "; "
+no_reads_in <- function(counts, group, compared) {
+  out <- character(nrow(counts))
+  for (g in compared) {
+    none <- rowSums(counts[, group == g, drop = FALSE]) == 0
+    out[none] <- ifelse(nzchar(out[none]), paste(out[none], g, sep = "; "), g)
+  }
+  stats::setNames(out, rownames(counts))
+}
+
+#' The groups that take part in a comparison, named as in design_cells() for an
+#' interaction. NULL for a time course, which compares curves and not groups.
+compared_groups <- function(cr, spec = NULL, levels = NULL) {
+  if (is.null(spec)) {
+    if (!is_custom_contrast(cr)) return(c(cr$reference, cr$target))
+    w <- parse_contrast(cr$target, levels); return(names(w)[w != 0])
+  }
+  if (!identical(spec$type, "interaction")) return(NULL)
+  lv <- if (identical(cr$kind, "interaction")) c(cr$level_ref, cr$level) else cr$level
+  as.vector(outer(c(cr$reference, cr$target), lv, paste, sep = " / "))
+}
+
+#' Add the column no_reads_in to every result table and describe the significant rows.
+#' @return list(results, compared = the groups per comparison, notes, warnings)
+flag_no_reads <- function(results, counts, cd, main, contrasts, spec, engine, feat) {
+  cells <- if (is.null(spec)) cd[[main]] else design_cells(cd, spec)
+  compared <- list(); notes <- character(0); warn <- character(0)
+  for (id in names(results)) {
+    g <- compared_groups(contrasts[contrasts$id == id, ][1, ], spec, levels(cd[[main]]))
+    if (is.null(g)) next
+    compared[[id]] <- g
+    df <- results[[id]]
+    df$no_reads_in <- unname(no_reads_in(counts, as.character(cells), g)[df$gene_id])
+    results[[id]] <- df
+    hit <- which(nzchar(df$no_reads_in) & !is.na(df$padj) & df$padj <= 0.05)
+    if (!length(hit)) next
+    hit <- hit[order(-abs(df$log2FoldChange[hit]))]; top <- utils::head(hit, 3)
+    nm <- if ("gene_name" %in% colnames(df)) ifelse(is.na(df$gene_name[top]), df$gene_id[top], paste0(df$gene_id[top], " (", df$gene_name[top], ")")) else df$gene_id[top]
+    txt <- sprintf("%s: %d significant %s (adjusted p \u2264 0.05) without a single read in one of the compared groups. The column no_reads_in names the group.",
+                   id, length(hit), if (length(hit) == 1) sub("s$", "", feat) else feat)
+    if (engine == "deseq2") warn <- c(warn, paste(txt, sprintf(paste(
+      "The size of the fold change cannot be measured, because one side is zero, and DESeq2 can report a very large one",
+      "with a small p-value when the reads come from only a few samples. The largest here (log2): %s. Look at the",
+      "counts before you use them."), paste(sprintf("%s %.1f", nm, df$log2FoldChange[top]), collapse = ", "))))
+    else notes <- c(notes, paste(txt, "The size of the fold change depends on the small number that the method adds to zero counts."))
+  }
+  list(results = results, compared = compared, notes = notes, warnings = warn)
+}
+
 #' Stage-wise testing of differential transcript expression (stageR, Van den
 #' Berge et al. 2017): genes are screened first (Simes combination of their
 #' transcripts' p-values, BH across genes), then transcripts are confirmed
@@ -379,7 +434,7 @@ recommended_options <- function() {
 #' @param progress   optional function(fraction, detail) for a progress bar
 #' @return list(engine, results = named list of data frames, transformed,
 #'              transform_label, normalised, kept, formula, filter, notes,
-#'              coldata, main, covariates, contrasts, settings, versions, run_at)
+#'              warnings, coldata, main, covariates, contrasts, settings, versions, run_at)
 run_de_analysis <- function(counts, sheet, included, main, covariates = character(0),
                             types = list(), contrasts, engine = "deseq2",
                             options = de_default_options(), progress = NULL, lengths = NULL,
@@ -521,6 +576,8 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
       st_note <- "Stage-wise testing (stageR) needs p-values; EBSeq gives posterior probabilities, so it was skipped."
     notes <- c(notes, st_note)
   }
+  fl <- flag_no_reads(out$results, mat, cd, main, contrasts, spec, engine, feat)
+  out$results <- fl$results; notes <- c(notes, fl$notes)
 
   tick(1, "Done")
   # Fields the engine returns that are merged with the shared ones below.
@@ -528,7 +585,8 @@ run_de_analysis <- function(counts, sheet, included, main, covariates = characte
   c(out, list(
     kept = rownames(mat), n_input = nrow(counts), counts = mat,
     formula = if (model_design) design_label(spec) else paste(deparse(design_formula(main, covariates)), collapse = ""),
-    spec = spec, filter = flt$description, notes = c(notes, out_notes), coldata = cd, main = main,
+    spec = spec, filter = flt$description, notes = c(notes, out_notes), warnings = fl$warnings,
+    compared = fl$compared, coldata = cd, main = main,
     qc = c(qc, out_qc),
     covariates = covariates, contrasts = contrasts, settings = options,
     length_offset = !is.null(lens), lengths_used = lens,
