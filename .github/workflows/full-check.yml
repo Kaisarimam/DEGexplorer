@@ -44,8 +44,8 @@ jobs:
           if (!requireNamespace("renv", quietly = TRUE)) install.packages("renv")
           lib <- Sys.getenv("LIB")
           want <- vapply(renv::lockfile_read("renv.lock")$Packages, `[[`, "", "Version")
-          # locked packages that are missing from the (cached) library or have another version
-          differ <- function() { have <- installed.packages(lib.loc = lib)[, "Version"]; have <- have[names(want)]; names(want)[is.na(have) | have != want] }
+          # locked packages that are missing from the (cached) library, and from R's own, or have another version
+          differ <- function() { have <- installed.packages(lib.loc = c(lib, .Library))[, "Version"]; have <- have[!duplicated(names(have))][names(want)]; names(want)[is.na(have) | have != want] }
           d <- setdiff(differ(), "renv"); cat(length(want), "packages in renv.lock,", length(d), "to install:", d, "\n")
           # renv also rebuilds some packages that already have the right version, in parallel and before
           # the packages they need are back, so it only runs when something is to be installed
