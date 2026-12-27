@@ -223,6 +223,8 @@ de_run_record <- function(res, padj_cutoff = 0.05, lfc_cutoff = 1, source = NULL
 
 #' A standalone R script that repeats the run from the bundle's files.
 de_reproduce_script <- function(res) {
+  cu <- if (is.null(res$spec) && !is.null(res$contrasts)) res$contrasts[is_custom_contrast(res$contrasts), , drop = FALSE] else NULL
+  cw <- if (length(cu) && nrow(cu)) stats::setNames(lapply(cu$target, parse_contrast, levels = levels(res$coldata[[res$main]])), cu$target) else NULL
   if (identical(res$level, "dtu")) return(dtu_reproduce_script(res))
   o <- res$settings; e <- res$engine; main <- res$main; cov <- res$covariates
   cd <- res$coldata
@@ -264,6 +266,7 @@ de_reproduce_script <- function(res) {
       "sheet <- read.csv(\"samplesheet.csv\", colClasses = \"character\", check.names = FALSE)",
       "contrasts <- read.csv(\"contrasts.csv\", colClasses = \"character\")",
       sprintf("main <- %s", .dq(main)),
+      if (length(cw)) c("# custom contrasts as weights of the group means", sprintf("custom_weights <- %s", .dq(cw))),
       sprintf("covariates <- %s", .dq(if (length(cov)) cov else character(0))),
       "",
       "# Design table; factor levels are written out so they match the app exactly",
@@ -355,6 +358,7 @@ de_reproduce_script <- function(res) {
                 paste("~ 0 +", paste(c(main, fixed), collapse = " + "))),
         "contrast_vector <- function(target, reference) {",
         "  v <- setNames(numeric(ncol(design)), colnames(design))",
+        if (length(cw)) "  if (reference == \"(custom)\") { w <- custom_weights[[target]]; v[paste0(main, names(w))] <- w; return(v) }",
         "  v[paste0(main, target)] <- 1; v[paste0(main, reference)] <- -1",
         "  v",
         "}",
@@ -403,13 +407,17 @@ de_reproduce_script <- function(res) {
     }
     add("", "for (i in seq_len(nrow(contrasts))) {",
         "  cr <- contrasts[i, ]",
-        sprintf("  r <- results(dds, contrast = c(main, cr$target, cr$reference), alpha = %s,", format(o$alpha)),
+        if (length(cw)) c("  k <- if (cr$reference != \"(custom)\") c(main, cr$target, cr$reference) else {   # weights of the coefficients",
+                          "    w <- custom_weights[[cr$target]]; lv <- levels(dds[[main]]); rn <- resultsNames(dds); v <- numeric(length(rn))",
+                          "    for (l in lv[-1]) v[make.names(rn) == make.names(paste0(main, \"_\", l, \"_vs_\", lv[1]))] <- w[[l]]",
+                          "    v }") else "  k <- c(main, cr$target, cr$reference)",
+        sprintf("  r <- results(dds, contrast = k, alpha = %s,", format(o$alpha)),
         sprintf("               lfcThreshold = %s, independentFiltering = %s, cooksCutoff = %s)",
                 format(if (lrt) 0 else o$lfc_threshold), isTRUE(o$independent_filtering), isTRUE(o$cooks_cutoff)),
         "  out <- data.frame(gene_id = rownames(r), as.data.frame(r), check.names = FALSE)")
     if (sh != "none") {
       add(if (sh == "apeglm") "  sr <- shrink_apeglm(r, cr$target, cr$reference)"
-          else sprintf("  sr <- lfcShrink(dds, contrast = c(main, cr$target, cr$reference), res = r, type = %s)", .dq(sh)),
+          else sprintf("  sr <- lfcShrink(dds, contrast = k, res = r, type = %s)", .dq(sh)),
           "  out$log2FoldChange_mle <- out$log2FoldChange",
           "  out$lfcSE_mle <- out$lfcSE",
           "  out$log2FoldChange <- as.numeric(sr$log2FoldChange)",

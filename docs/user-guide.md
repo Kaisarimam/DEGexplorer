@@ -19,7 +19,13 @@ This guide covers every tab, file format and setting. If you haven't installed t
 - [Gene explorer](#gene-explorer)
 - [Enrichment](#enrichment)
 - [GSEA](#gsea)
+- [Gene set tests on the counts](#gene-set-tests-on-the-counts)
+- [Scores per sample](#scores-per-sample)
+- [Pathway topology (SPIA)](#pathway-topology-spia)
+- [Several comparisons](#several-comparisons)
+- [Protein network (STRING)](#protein-network-string)
 - [Enrichment gallery](#enrichment-gallery)
+- [Gene ID converter](#gene-id-converter)
 - [Gene intelligence](#gene-intelligence)
 - [Organisms](#organisms)
 - [Normalisation](#normalisation)
@@ -34,9 +40,17 @@ The sidebar on the left holds the significance cutoffs (adjusted p-value, fold c
 
 There are two ways in. The **Data** tab loads results you already have. The **Analysis** tab runs the differential expression for you and passes the results to the other tabs.
 
-The gene explorer and gene intelligence are under **Genes**. Over-representation analysis, GSEA and the gallery are under **Enrichment**.
+The gene explorer, gene intelligence and the ID converter are under **Genes**. Everything about gene sets is under **Enrichment**. The **Help** tab explains the terms and methods.
 
 The [online version](https://kaisarimam-degexplorer.share.connect.posit.cloud) is the same app on a small public server. It differs in four ways: uploads are limited to 300 MB, it can't read folders on a computer (upload a zip instead), KEGG is switched off, and it runs one analysis at a time. Use it to try the app, and run your own data on your own computer.
+
+### Explanations in the app
+
+Pause on a label, a menu entry, a tab or a table header, and a short explanation opens. **Read more** adds a definition in plain words, an example, what to watch out for, and papers with links. The small **?** icons open the full text at once, which also works on a touch screen. Press Esc to close it. The button at the top right switches the explanations off and on.
+
+<img src="../man/figures/app_help.png" width="80%" alt="Explanation of the background genes, opened on the enrichment tab">
+
+The **Help** tab lists all of them with a search box. The texts are in `data/help/glossary.txt` and the papers in `data/help/references.csv`, so you can edit them or translate them.
 
 ## Loading your data
 
@@ -147,6 +161,20 @@ Low counts are filtered the same way for all of them. You set a minimum count or
 DESeq2, limma and edgeR fit one model to all the samples you included and test every comparison against it. The results use the same column names whichever method you choose (`log2FoldChange`, `pvalue`, `padj`), plus the method's own columns.
 
 On the bundled example with the model `~ donor + condition`, the four methods agree closely on the strong interferon genes. IFIT1 has a log2 fold change of about 5 in all of them.
+
+### Custom contrasts
+
+Some questions need more than two groups. Open **Custom contrast: combine groups** under the comparisons and write a formula with the names of the groups:
+
+| Question | Contrast |
+|---|---|
+| What do two drugs have in common, compared with the control? | `(drugA + drugB)/2 - control` |
+| What is special about drug A? | `drugA - (drugB + drugC)/2` |
+| Is the step from low to high dose larger than from none to low? | `(high - low) - (low - none)` |
+
+The weights of the groups must add up to 0, and the app says so when they don't. Put names with spaces or signs between backticks, for example `` `24 h` - `0 h` ``. Custom contrasts work with DESeq2, limma-voom and edgeR, on genes and transcripts. The downloaded R script contains the weights.
+
+An average can hide opposite effects. A gene that goes up with drug A and down with drug B gives 0 in the first example, so look at the single comparisons too.
 
 ### DESeq2 options
 
@@ -431,9 +459,40 @@ The table below lists every gene with its statistics, its status, the mean of ea
 
 ## Enrichment
 
-There are two approaches, both under **Enrichment** in the menu. Over-representation analysis (this section) asks which gene sets are common among your significant genes. [GSEA](#gsea) uses all genes and needs no cutoff.
+Enrichment methods turn a gene list into processes, pathways and regulators. They answer different questions, so the menu **Enrichment** has several tabs.
 
-This tab tests your significant genes against GO, KEGG and five MSigDB collections: Hallmark, Reactome, WikiPathways, ImmuneSigDB and transcription factor targets. You can test up- and down-regulated genes together or separately, or a cluster from the Clusters tab. The results can be drawn as a dot plot, bar plot, gene-concept network, enrichment map or gene-term heatmap.
+| Your question | Tab | Methods |
+|---|---|---|
+| Which gene sets are common among my significant genes? | Over-representation (ORA) | hypergeometric test (clusterProfiler), goseq |
+| In which sets do many genes shift together, even a little? | [GSEA](#gsea) | fgsea on the ranked list of all genes |
+| Do the sets change in the count data, allowing for correlated genes and covariates? | [Tests on the counts](#gene-set-tests-on-the-counts) | CAMERA, FRY, MROAST, ROAST |
+| How active is a set in each sample? | [Scores per sample](#scores-per-sample) | GSVA, ssGSEA, combined z-score, PLAGE |
+| Do the changes add up along a pathway's arrows? | [Pathway topology](#pathway-topology-spia) | SPIA |
+| Which sets are shared between comparisons? | [Several comparisons](#several-comparisons) | ORA or GSEA on each comparison |
+| Do the proteins work together? | [Protein network](#protein-network-string) | STRING |
+
+If you have no preference, start with GSEA on the Hallmark sets, then use ORA with Reactome or Gene Ontology for detail.
+
+### Databases
+
+Every method uses the same menu of 49 gene set databases. The tab **Databases and versions** describes each one and shows the version you have.
+
+| Group | Databases |
+|---|---|
+| Gene Ontology | BP, MF and CC, from the annotation package of your organism or from the GO release bundled with the app |
+| Pathways | KEGG, KEGG MEDICUS, Reactome, WikiPathways, BioCarta, PID, PANTHER |
+| MSigDB | Hallmark, C1 to C9, ImmuneSigDB and vaccine response |
+| Transcription factors | GTRD, motif targets, ChEA 2022, TRRUST, ENCODE and ChEA consensus |
+| miRNA targets | miRDB, seed motifs, miRTarBase |
+| Disease and phenotype | Human Phenotype Ontology, Disease Ontology, DISEASES, DisGeNET, GWAS Catalog, MGI mouse phenotypes |
+| Cell types and tissues | MSigDB C8, CellMarker 2024, PanglaoDB, GTEx, ARCHS4 |
+| Drugs | LINCS L1000, DSigDB, GEO drug experiments (up and down) |
+
+You can also choose **My gene sets (GMT file)** and upload your own. A GMT file has one gene set per line: a name, a description, then the genes, separated by tabs. The genes can be symbols or ids, as long as they match your table.
+
+Most databases are downloaded the first time you use them and then kept on your computer. ChEA, CellMarker, LINCS and the other Enrichr libraries are free for non-profit use; companies should ask for a licence. The app downloads only the library and never sends your genes to Enrichr. Databases that hold human genes are translated to other organisms by orthology.
+
+Transcription factor targets and tissue sets are large. For those databases the app raises the upper limit for the set size by itself.
 
 ### Two versions of GO
 
@@ -448,22 +507,42 @@ To update the bundled release, download `go-basic.obo` and the human annotation 
 python3 data-raw/build_go_table.py go-basic.obo HUMAN-uniprot.gaf.gz /tmp/go_tables --app-dir data/go_release
 ```
 
-### Results table
+### Over-representation analysis
 
-Each term lists its genes as symbols and as Ensembl ids, and for KEGG as Entrez ids too. Only the first three genes are shown. Click **+N more** to see the rest. Downloads always contain the full lists.
+Choose the up-regulated genes, the down-regulated genes, both, or a cluster from the Clusters tab. With both, the app tests each direction on its own unless you untick **Separate Up / Down panels**.
+
+**Background genes** decides what your list is compared with:
+
+- *Genes that were tested* is the default: every gene with an adjusted p-value. A gene without one could not have been significant. DESeq2 leaves genes with very few reads without an adjusted p-value, and they are not counted.
+- *Every gene in the count matrix* was the rule in version 1.1.0 for tables loaded on the Data tab.
+- *My own list* takes ids or symbols, pasted or from a file.
+- *Every annotated gene* is only there for comparison with other tools. It makes sets that are typical for your tissue look enriched.
+
+As usual with clusterProfiler, background genes that belong to no set of the database are left out of the test. The box above the table says how many genes were counted. For your own GMT file every tested gene counts, because a short file would otherwise shrink the background to the genes it happens to contain.
+
+**Corrected for gene length (goseq)** accounts for the fact that long genes collect more reads and are called significant more easily. It needs gene lengths. The figure *Gene length bias* shows whether your data have this bias. If the curve is flat, use the standard test.
+
+**Cutoffs, set sizes and correction** holds the p-value and q-value cutoffs, the smallest and largest set, and the correction for multiple testing: Benjamini-Hochberg (default), Benjamini-Yekutieli, Holm, Hochberg, Hommel, Bonferroni or none.
+
+The figures are a dot plot, bar plot, gene-concept network, enrichment map, gene-term heatmap, UpSet plot and an expression heatmap of one term.
+
+Each term lists its genes as symbols and as Ensembl ids, and for KEGG as Entrez ids too. Only the first three genes are shown. Click **+N more** to see the rest. Downloads always contain the full lists. The zip file has the results, the gene lists, the background, the gene sets, their version and an R script that repeats the test.
 
 ## GSEA
 
 Gene set enrichment analysis ranks every tested gene from most up-regulated to most down-regulated and asks whether the genes of a set gather at one end. It finds pathways where many genes shift a little, which over-representation analysis can miss.
 
-Choose the gene sets (the same databases as above, or your own GMT file) and press **Run GSEA**. The statistics come from the fgsea package.
+Choose the gene sets and press **Run GSEA**. The statistics come from the fgsea package.
 
 **Rank genes by** decides the order:
 
 - *Automatic* uses the test statistic when it has a direction (DESeq2's Wald statistic, limma's t). Otherwise it uses the p-value with the sign of the fold change.
+- *Signed p-value* and *log2 fold change × −log10(p)* are used by many published studies. Choose them when you want to compare your results with one of these.
 - *log2 fold change* ignores how reliable each change is. Use it with shrunken fold changes.
 
 The normalised enrichment score (NES) is positive when the set's genes are mostly up-regulated and negative when they are mostly down-regulated. The leading edge is the group of genes that drives the score. Click a row in the table to draw the running score of that set.
+
+Other figures show the fold changes of each set (ridge plot), the genes of the leading edges (heatmap, UpSet plot and network), sets that share genes (enrichment map) and the expression of one set in every sample.
 
 <img src="../man/figures/app_gsea.png" width="80%" alt="GSEA tab with a dot plot of normalised enrichment scores">
 
@@ -471,7 +550,61 @@ GO contains many overlapping terms. With **Leave out sets that repeat a more sig
 
 GSEA needs the full results table. If you load a table with only significant genes, the app warns you. The zip download has the ranked list, the gene sets and an R script that repeats the run.
 
-A GMT file has one gene set per line: a name, a description, then the genes, separated by tabs. The genes can be ids or symbols, as long as they match your table.
+## Gene set tests on the counts
+
+These tests work on the count matrix instead of a gene list. They fit limma-voom with your design, so covariates such as the donor are taken into account, and they allow for the fact that genes of a set rise and fall together.
+
+After a run on the Analysis tab, the app uses the design of that run and you only choose the comparison. If you loaded results from elsewhere, choose the groups and covariates from your sample sheet.
+
+| Test | Asks | Use it for |
+|---|---|---|
+| CAMERA | Does the set change more than the other genes? | many sets, when you don't know what to expect |
+| FRY | Does the set change at all? | many sets, few samples |
+| MROAST | The same as FRY, with rotations, and reports the share of genes that go up and down | tens to hundreds of sets |
+| ROAST | The same, for one set | one signature you had in mind before |
+
+CAMERA assumes a correlation of 0.01 between the genes of a set, which is limma's default. You can have it estimated for every set instead; this is stricter and needs many samples. MROAST and ROAST cannot give a p-value below 1 divided by the number of rotations plus 1, so 1,999 rotations stop at 0.0005.
+
+<img src="../man/figures/app_settest.png" width="80%" alt="CAMERA on the Hallmark gene sets, with sets that go up and down">
+
+FRY, MROAST and ROAST test each set without looking at other genes. After a strong treatment, most sets pass. Use CAMERA when you want to know which sets stand out.
+
+## Scores per sample
+
+This tab turns the gene matrix into a gene set matrix, with one score per set and sample. You can draw the scores as a heatmap, look at one set across the groups, and download them for other analyses, such as a correlation with clinical data. limma then tests the scores between the groups with your covariates.
+
+- GSVA compares each gene with its own distribution over all samples. It is the default.
+- ssGSEA ranks the genes within each sample.
+- The combined z-score adds up the standardised values of the genes.
+- PLAGE takes the main pattern of the set. Its scores have no fixed sign, so the app doesn't report a direction.
+
+The scores depend on the samples you include. With fewer than about 10 samples they are rough.
+
+## Pathway topology (SPIA)
+
+SPIA combines two questions. Does the pathway hold more significant genes than expected (`pNDE`)? Do their fold changes add up when they are passed along its activating and inhibiting arrows (`pPERT`)? The table gives both p-values, the combined one, and whether the pathway looks activated or inhibited.
+
+The pathways come from Reactome, PANTHER, WikiPathways and KEGG through the graphite package. Reactome takes about a minute to prepare the first time.
+
+The app calculates SPIA with one linear system per pathway, where the SPIA package solves one for every permutation. The results are the same and take seconds instead of minutes. The script in the zip file repeats the run and, if you have the SPIA package, checks ten pathways against it.
+
+Only pathways with annotated activation or inhibition can be scored. Remember that the direction is predicted from mRNA. It isn't a measurement of protein activity.
+
+## Several comparisons
+
+Tick the comparisons of your last run, or add results tables from elsewhere, and press **Compare**. The app runs the same ORA or GSEA on each of them, with its own background.
+
+The dot plot shows the top sets of every comparison in all of them. The UpSet plots show which significant genes, or which enriched sets, the comparisons share. The zip file also holds a wide table with one column per comparison.
+
+<img src="../man/figures/app_compare.png" width="80%" alt="GSEA of two results tables side by side">
+
+A set that is significant in one comparison and not in another isn't proof of a difference between them. To test that, use an [interaction](#interactions).
+
+## Protein network (STRING)
+
+**Get network from STRING** sends the symbols of your most significant genes to [string-db.org](https://string-db.org) and draws the known and predicted links between their proteins. Don't use it when the gene list itself is confidential.
+
+You choose the lowest confidence (0.40 is STRING's usual setting) and the type of link: functional (the proteins take part in the same process) or physical (they are part of the same complex). The box above the figure compares the number of links with the number expected for random proteins. The tables of proteins and links can be downloaded.
 
 ## Enrichment gallery
 
@@ -535,6 +668,12 @@ Rscript data-raw/make_example_enrichment.R --evidence experimental # experimenta
 Rscript data-raw/make_example_enrichment.R --kegg                 # also a local KEGG table
 ```
 
+## Gene ID converter
+
+Under **Genes**, the converter translates gene ids with the annotation package of your organism: symbols, Ensembl, NCBI Gene (Entrez), UniProt, RefSeq, old symbols and full names. Paste a list, or press **Use the significant genes**. It recognises the type of id, also in a mixed list. Ids that match several genes get one row for each match, and ids that aren't found are listed as such.
+
+It also finds orthologs between human and your organism (HCOP predictions through the babelgene package). *Agreeing sources* says how many databases support the pair.
+
 ## Gene intelligence
 
 Choose a set of genes, and the app builds a table of links to NCBI Gene, Ensembl, GeneCards, UniProt, Open Targets, STRING, GTEx, Human Protein Atlas, Reactome, KEGG, AlphaFold, PubMed and Europe PMC. You can add words such as `T cell, interferon` to narrow the literature search to your system.
@@ -565,7 +704,7 @@ Differential expression and the plots don't depend on the organism. Enrichment, 
 
 `install_dependencies.R --all` installs the human package. For another organism, install its package yourself, for example `BiocManager::install("org.Mm.eg.db")` for mouse.
 
-For anything else, choose **Other** and give the annotation package and KEGG code. For GTF downloads, give the Ensembl name, such as `ovis_aries`. Ensembl Plants, Metazoa, Fungi and Protists are included. If your organism has no annotation package, you can still import enrichment tables, or use MSigDB if `msigdbr` covers it.
+For anything else, choose **Other** and give the annotation package and KEGG code. For GTF downloads, give the Ensembl name, such as `ovis_aries`. Ensembl Plants, Metazoa, Fungi and Protists are included. If your organism has no annotation package, you can still import enrichment tables, upload your own gene sets as a GMT file, or use MSigDB if `msigdbr` covers it.
 
 GeneCards, GTEx, Human Protein Atlas and Open Targets links appear for human genes only.
 
@@ -604,6 +743,11 @@ PDF and SVG are vector files, so they stay sharp at any size and you can edit th
 | Transcript usage and stage-wise testing | `BiocManager::install(c("DEXSeq", "DRIMSeq", "satuRn", "stageR"))` |
 | Enrichment | `BiocManager::install(c("clusterProfiler", "enrichplot", "org.Hs.eg.db"))` |
 | GSEA | `BiocManager::install(c("fgsea", "GO.db"))` |
+| Tests on the counts | `BiocManager::install(c("limma", "edgeR"))` |
+| Scores per sample | `BiocManager::install("GSVA")` |
+| Correction for gene length | `BiocManager::install("goseq")` |
+| SPIA, PANTHER pathways | `BiocManager::install("graphite")`; `"SPIA"` only to check the results against the package |
+| Disease Ontology, orthologs | `install.packages(c("RSQLite", "babelgene"))` |
 | ComBat-seq and WGCNA | `BiocManager::install(c("sva", "WGCNA"))` |
 | MSigDB gene sets | `install.packages("msigdbr")` |
 | KEGG pathway maps, GO graph, zip bundles | `BiocManager::install("pathview")`, `install.packages(c("png", "ggarchery", "zip"))` |
@@ -618,9 +762,12 @@ Cite DEGexplorer, and cite the methods and databases you used:
 - differential expression: DESeq2, limma/voom, edgeR or EBSeq, and the shrinkage method (ashr or apeglm) if you used one
 - transcript expression: tximport for length offsets, Baldoni et al. 2024 for divided counts, stageR for stage-wise testing
 - transcript usage: the method you ran, with Baldoni et al. 2025 for edgeR and limma, or Love et al. 2018 for DEXSeq and DRIMSeq
-- enrichment: clusterProfiler for over-representation analysis or fgsea for GSEA, and Gene Ontology, KEGG or MSigDB
+- enrichment: the method (clusterProfiler, goseq, fgsea, CAMERA, ROAST, GSVA, ssGSEA, SPIA) and the database you used, with its version from `DATABASE.txt` in the zip file
+- networks and orthologs: STRING, or HCOP and babelgene
 - clusters and batch views: WGCNA, limma (removeBatchEffect) or ComBat-seq, if you used them
 - live lookups: MyGene.info and Europe PMC
+
+The **Help** tab lists the papers of every method and database with their DOI.
 
 For the Gene Ontology, cite Ashburner et al., *Nat Genet* 2000, 25:25-29, and the Gene Ontology Consortium, *Genetics* 2023, 224(1):iyad031. The GO data bundled with the app come from the 2026-07-26 release.
 
@@ -651,17 +798,22 @@ DEGexplorer/
 │   ├── annotation_sources.R   # GTF download and gene lengths
 │   ├── organisms.R            # supported organisms
 │   ├── gene_explorer.R        # Gene explorer tab
-│   ├── enrichment.R           # GO, KEGG and MSigDB, over-representation
+│   ├── gene_sets.R            # the gene set databases
+│   ├── enrichment.R           # over-representation analysis
+│   ├── gene_set_methods.R     # goseq, CAMERA, ROAST, GSVA, SPIA, STRING, id conversion
+│   ├── gene_set_export.R      # zip files with inputs and R scripts
+│   ├── enrichment_tabs.R      # the tabs for these methods
 │   ├── gsea.R                 # gene set enrichment analysis
 │   ├── clusters.R             # batch views, k-means and WGCNA
 │   ├── gene_set_tabs.R        # GSEA and Clusters tabs
 │   ├── interactive.R          # interactive plots
 │   ├── hosting.R              # settings for a public server
+│   ├── help.R                 # explanations on hover, Help tab
 │   ├── enrichment_tables.R    # gallery: reading tables
 │   ├── plots_enrichment.R     # gallery: figures
 │   ├── gene_report.R          # gene links and HTML report
 │   └── _disable_autoload.R    # keeps Shiny from loading R/ in the wrong order
-├── data/                      # example data and the bundled GO release
+├── data/                      # example data, the bundled GO release, help texts
 ├── deploy/, Dockerfile        # running the app on a server
 ├── data-raw/                  # scripts that rebuild the example data
 ├── docs/                      # this guide and the project web page

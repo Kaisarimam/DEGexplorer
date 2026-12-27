@@ -9,13 +9,16 @@ authors:
     affiliation: "CSIR-Institute of Genomics and Integrative Biology (CSIR-IGIB), New Delhi 110007, India; Academy of Scientific and Innovative Research (AcSIR), Ghaziabad 201002, India"
 repository-code: "https://github.com/Kaisarimam/DEGexplorer"
 license: MIT
-version: 1.1.0
-date-released: "2026-12-25"
+version: 1.2.0
+date-released: "2026-12-27"
 doi: "10.5281/zenodo.24370298"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24370298"
     description: "Concept DOI: always resolves to the latest version"
+  - type: doi
+    value: "10.5281/zenodo.25681169"
+    description: "DOI of version 1.2.0"
   - type: doi
     value: "10.5281/zenodo.25635401"
     description: "DOI of version 1.1.0"
@@ -29,10 +32,13 @@ abstract: >-
   differential transcript usage with edgeR / limma diffSplice, DEXSeq, DRIMSeq
   and satuRn, and offers stage-wise testing with stageR, each configured as
   recommended by the method's authors. Results are explored through volcano,
-  MA, scatter, PCA and heatmap figures, k-means and WGCNA clusters, GO / KEGG /
-  MSigDB over-representation analysis and GSEA, a gallery of publication
-  figures, and a gene intelligence panel. Every analysis can be exported with a
-  run record and an R script that reproduces it.
+  MA, scatter, PCA and heatmap figures, k-means and WGCNA clusters, and gene set
+  analysis with 49 databases or user gene sets: over-representation analysis
+  with or without gene length correction, GSEA, CAMERA, ROAST, GSVA, ssGSEA and
+  SPIA, alone or across several comparisons, and STRING protein networks. Terms
+  and methods are explained inside the app with examples and references.
+  Analyses can be exported with a run record and an R script that reproduces
+  them.
 keywords:
   - RNA-seq
   - differential expression
@@ -44,6 +50,7 @@ keywords:
   - limma
   - enrichment analysis
   - gene set enrichment analysis
+  - pathway analysis
   - time course
   - WGCNA
   - reproducible research

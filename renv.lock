@@ -304,6 +304,13 @@
       "Repository": "CRAN",
       "NeedsCompilation": "no"
     },
+    "BiasedUrn": {
+      "Package": "BiasedUrn",
+      "Version": "2.0.12",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "NeedsCompilation": "yes"
+    },
     "Biobase": {
       "Package": "Biobase",
       "Version": "2.72.0",
@@ -359,6 +366,34 @@
         "utils",
         "graphics",
         "stats"
+      ],
+      "NeedsCompilation": "no"
+    },
+    "BiocIO": {
+      "Package": "BiocIO",
+      "Version": "1.22.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.3.0)"
+      ],
+      "Imports": [
+        "BiocGenerics",
+        "S4Vectors",
+        "methods",
+        "tools"
+      ],
+      "NeedsCompilation": "no"
+    },
+    "biocmake": {
+      "Package": "biocmake",
+      "Version": "1.4.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Imports": [
+        "utils",
+        "tools",
+        "dir.expiry"
       ],
       "NeedsCompilation": "no"
     },
@@ -591,6 +626,27 @@
       "Imports": [
         "backports (>= 1.1.0)",
         "utils"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "cigarillo": {
+      "Package": "cigarillo",
+      "Version": "1.2.1",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "methods",
+        "BiocGenerics",
+        "S4Vectors (>= 0.47.2)",
+        "IRanges",
+        "Biostrings"
+      ],
+      "Imports": [
+        "stats"
+      ],
+      "LinkingTo": [
+        "S4Vectors",
+        "IRanges"
       ],
       "NeedsCompilation": "yes"
     },
@@ -872,6 +928,25 @@
       ],
       "NeedsCompilation": "no"
     },
+    "DelayedMatrixStats": {
+      "Package": "DelayedMatrixStats",
+      "Version": "1.34.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "MatrixGenerics (>= 1.15.1)",
+        "DelayedArray (>= 0.31.7)"
+      ],
+      "Imports": [
+        "methods",
+        "sparseMatrixStats (>= 1.13.2)",
+        "Matrix (>= 1.5-0)",
+        "S4Vectors (>= 0.17.5)",
+        "IRanges (>= 2.25.10)",
+        "SparseArray (>= 1.5.19)"
+      ],
+      "NeedsCompilation": "no"
+    },
     "desc": {
       "Package": "desc",
       "Version": "1.4.3",
@@ -973,6 +1048,17 @@
         "utils"
       ],
       "NeedsCompilation": "yes"
+    },
+    "dir.expiry": {
+      "Package": "dir.expiry",
+      "Version": "1.20.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Imports": [
+        "utils",
+        "filelock"
+      ],
+      "NeedsCompilation": "no"
     },
     "doParallel": {
       "Package": "doParallel",
@@ -1461,6 +1547,22 @@
       ],
       "NeedsCompilation": "yes"
     },
+    "geneLenDataBase": {
+      "Package": "geneLenDataBase",
+      "Version": "1.48.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 2.11.0)"
+      ],
+      "Imports": [
+        "utils",
+        "rtracklayer",
+        "GenomicFeatures",
+        "txdbmaker"
+      ],
+      "NeedsCompilation": "no"
+    },
     "geneplotter": {
       "Package": "geneplotter",
       "Version": "1.90.0",
@@ -1497,6 +1599,91 @@
         "methods"
       ],
       "NeedsCompilation": "no"
+    },
+    "GenomeInfoDb": {
+      "Package": "GenomeInfoDb",
+      "Version": "1.48.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.0.0)",
+        "methods",
+        "BiocGenerics (>= 0.53.2)",
+        "S4Vectors (>= 0.47.6)",
+        "IRanges (>= 2.41.1)",
+        "Seqinfo (>= 0.99.2)"
+      ],
+      "Imports": [
+        "stats",
+        "utils",
+        "UCSC.utils"
+      ],
+      "NeedsCompilation": "no"
+    },
+    "GenomicAlignments": {
+      "Package": "GenomicAlignments",
+      "Version": "1.48.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.0.0)",
+        "methods",
+        "BiocGenerics (>= 0.37.0)",
+        "S4Vectors (>= 0.47.6)",
+        "IRanges (>= 2.23.9)",
+        "Seqinfo",
+        "GenomicRanges (>= 1.61.1)",
+        "SummarizedExperiment (>= 1.39.1)",
+        "Biostrings (>= 2.77.2)",
+        "Rsamtools (>= 2.25.1)"
+      ],
+      "Imports": [
+        "methods",
+        "utils",
+        "stats",
+        "BiocGenerics",
+        "S4Vectors",
+        "IRanges",
+        "GenomicRanges",
+        "Biostrings",
+        "Rsamtools",
+        "BiocParallel",
+        "cigarillo (>= 0.99.2)"
+      ],
+      "LinkingTo": [
+        "S4Vectors",
+        "IRanges"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "GenomicFeatures": {
+      "Package": "GenomicFeatures",
+      "Version": "1.64.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 3.5.0)",
+        "BiocGenerics (>= 0.51.2)",
+        "S4Vectors (>= 0.47.6)",
+        "IRanges (>= 2.37.1)",
+        "Seqinfo (>= 0.99.2)",
+        "GenomicRanges (>= 1.61.1)",
+        "AnnotationDbi (>= 1.41.4)"
+      ],
+      "Imports": [
+        "methods",
+        "utils",
+        "stats",
+        "DBI",
+        "XVector",
+        "Biostrings (>= 2.77.2)",
+        "rtracklayer (>= 1.69.1)"
+      ],
+      "LinkingTo": [
+        "S4Vectors",
+        "IRanges"
+      ],
+      "NeedsCompilation": "yes"
     },
     "GenomicRanges": {
       "Package": "GenomicRanges",
@@ -1792,6 +1979,31 @@
       ],
       "NeedsCompilation": "yes"
     },
+    "goseq": {
+      "Package": "goseq",
+      "Version": "1.64.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 2.11.0)",
+        "BiasedUrn",
+        "geneLenDataBase (>= 1.9.2)"
+      ],
+      "Imports": [
+        "mgcv",
+        "graphics",
+        "stats",
+        "utils",
+        "AnnotationDbi",
+        "GO.db",
+        "BiocGenerics",
+        "methods",
+        "rtracklayer",
+        "GenomicFeatures",
+        "Seqinfo"
+      ],
+      "NeedsCompilation": "no"
+    },
     "gplots": {
       "Package": "gplots",
       "Version": "3.3.0",
@@ -1806,6 +2018,47 @@
         "caTools",
         "KernSmooth",
         "methods"
+      ],
+      "NeedsCompilation": "no"
+    },
+    "graph": {
+      "Package": "graph",
+      "Version": "1.90.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 2.10)",
+        "methods",
+        "BiocGenerics (>= 0.13.11)"
+      ],
+      "Imports": [
+        "stats",
+        "stats4",
+        "utils"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "graphite": {
+      "Package": "graphite",
+      "Version": "1.58.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.2)",
+        "methods"
+      ],
+      "Imports": [
+        "AnnotationDbi",
+        "graph (>= 1.67.1)",
+        "httr",
+        "rappdirs",
+        "stats",
+        "utils",
+        "graphics",
+        "rlang",
+        "lifecycle",
+        "purrr",
+        "dir.expiry"
       ],
       "NeedsCompilation": "no"
     },
@@ -1837,6 +2090,25 @@
       ],
       "NeedsCompilation": "no"
     },
+    "GSEABase": {
+      "Package": "GSEABase",
+      "Version": "1.74.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 2.6.0)",
+        "BiocGenerics (>= 0.13.8)",
+        "Biobase (>= 2.17.8)",
+        "annotate (>= 1.45.3)",
+        "methods",
+        "graph (>= 1.37.2)"
+      ],
+      "Imports": [
+        "AnnotationDbi",
+        "XML"
+      ],
+      "NeedsCompilation": "no"
+    },
     "gson": {
       "Package": "gson",
       "Version": "0.2.1",
@@ -1851,6 +2123,44 @@
         "yulab.utils (>= 0.0.7)"
       ],
       "NeedsCompilation": "no"
+    },
+    "GSVA": {
+      "Package": "GSVA",
+      "Version": "2.6.15",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.0.0)"
+      ],
+      "Imports": [
+        "methods",
+        "stats",
+        "utils",
+        "graphics",
+        "BiocGenerics",
+        "MatrixGenerics",
+        "S4Vectors",
+        "S4Arrays",
+        "HDF5Array",
+        "SparseArray",
+        "DelayedArray",
+        "IRanges",
+        "Biobase",
+        "SummarizedExperiment",
+        "GSEABase",
+        "Matrix (>= 1.5-0)",
+        "DelayedMatrixStats",
+        "BiocParallel",
+        "SingleCellExperiment",
+        "SpatialExperiment",
+        "sparseMatrixStats",
+        "cli",
+        "memuse"
+      ],
+      "LinkingTo": [
+        "cli"
+      ],
+      "NeedsCompilation": "yes"
     },
     "gtable": {
       "Package": "gtable",
@@ -1881,6 +2191,57 @@
         "utils"
       ],
       "NeedsCompilation": "yes"
+    },
+    "h5mread": {
+      "Package": "h5mread",
+      "Version": "1.4.1",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.5)",
+        "methods",
+        "rhdf5",
+        "BiocGenerics",
+        "SparseArray"
+      ],
+      "Imports": [
+        "stats",
+        "tools",
+        "rhdf5filters",
+        "S4Vectors (>= 0.50.2)",
+        "IRanges",
+        "S4Arrays"
+      ],
+      "LinkingTo": [
+        "Rhdf5lib",
+        "S4Vectors"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "HDF5Array": {
+      "Package": "HDF5Array",
+      "Version": "1.40.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 3.4)",
+        "methods",
+        "SparseArray (>= 1.7.5)",
+        "DelayedArray (>= 0.33.5)",
+        "h5mread (>= 1.3.3)"
+      ],
+      "Imports": [
+        "utils",
+        "stats",
+        "tools",
+        "Matrix",
+        "BiocGenerics (>= 0.51.2)",
+        "S4Vectors",
+        "IRanges",
+        "S4Arrays (>= 1.1.1)",
+        "rhdf5"
+      ],
+      "NeedsCompilation": "no"
     },
     "highr": {
       "Package": "highr",
@@ -2366,6 +2727,24 @@
       ],
       "NeedsCompilation": "yes"
     },
+    "magick": {
+      "Package": "magick",
+      "Version": "2.9.1",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Depends": [
+        "R (>= 4.1.0)"
+      ],
+      "Imports": [
+        "Rcpp (>= 0.12.12)",
+        "magrittr",
+        "curl"
+      ],
+      "LinkingTo": [
+        "Rcpp"
+      ],
+      "NeedsCompilation": "yes"
+    },
     "magrittr": {
       "Package": "magrittr",
       "Version": "2.0.5",
@@ -2445,6 +2824,20 @@
         "cachem"
       ],
       "NeedsCompilation": "no"
+    },
+    "memuse": {
+      "Package": "memuse",
+      "Version": "4.2-3",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Depends": [
+        "R (>= 3.0.0)"
+      ],
+      "Imports": [
+        "methods",
+        "utils"
+      ],
+      "NeedsCompilation": "yes"
     },
     "mgcv": {
       "Package": "mgcv",
@@ -3053,6 +3446,20 @@
       ],
       "NeedsCompilation": "yes"
     },
+    "RCurl": {
+      "Package": "RCurl",
+      "Version": "1.98-1.20",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Depends": [
+        "R (>= 3.4.0)",
+        "methods"
+      ],
+      "Imports": [
+        "bitops"
+      ],
+      "NeedsCompilation": "yes"
+    },
     "readr": {
       "Package": "readr",
       "Version": "2.2.0",
@@ -3100,6 +3507,65 @@
       ],
       "NeedsCompilation": "yes"
     },
+    "restfulr": {
+      "Package": "restfulr",
+      "Version": "0.0.17",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Depends": [
+        "R (>= 3.4.0)",
+        "methods"
+      ],
+      "Imports": [
+        "XML",
+        "RCurl",
+        "rjson",
+        "S4Vectors (>= 0.13.15)",
+        "yaml"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "rhdf5": {
+      "Package": "rhdf5",
+      "Version": "2.56.1",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "methods",
+        "R (>= 4.0.0)"
+      ],
+      "Imports": [
+        "rhdf5filters (>= 1.15.5)",
+        "Rhdf5lib (>= 1.33.3)"
+      ],
+      "LinkingTo": [
+        "Rhdf5lib"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "rhdf5filters": {
+      "Package": "rhdf5filters",
+      "Version": "1.24.1",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "LinkingTo": [
+        "Rhdf5lib"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "Rhdf5lib": {
+      "Package": "Rhdf5lib",
+      "Version": "2.0.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.2.0)"
+      ],
+      "LinkingTo": [
+        "biocmake"
+      ],
+      "NeedsCompilation": "yes"
+    },
     "Rhtslib": {
       "Package": "Rhtslib",
       "Version": "3.8.0",
@@ -3107,6 +3573,16 @@
       "Repository": "Bioconductor 3.23",
       "Imports": [
         "tools"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "rjson": {
+      "Package": "rjson",
+      "Version": "0.2.23",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Depends": [
+        "R (>= 4.0.0)"
       ],
       "NeedsCompilation": "yes"
     },
@@ -3230,6 +3706,39 @@
       "Source": "Repository",
       "Repository": "CRAN",
       "NeedsCompilation": "no"
+    },
+    "rtracklayer": {
+      "Package": "rtracklayer",
+      "Version": "1.72.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 3.5)",
+        "methods",
+        "GenomicRanges (>= 1.37.2)"
+      ],
+      "Imports": [
+        "XML (>= 1.98-0)",
+        "BiocGenerics (>= 0.35.3)",
+        "S4Vectors (>= 0.23.18)",
+        "IRanges (>= 2.13.13)",
+        "XVector (>= 0.19.7)",
+        "Seqinfo",
+        "Biostrings (>= 2.77.2)",
+        "curl",
+        "httr",
+        "Rsamtools (>= 1.31.2)",
+        "GenomicAlignments (>= 1.15.6)",
+        "BiocIO",
+        "tools",
+        "restfulr (>= 0.0.13)"
+      ],
+      "LinkingTo": [
+        "S4Vectors",
+        "IRanges",
+        "XVector"
+      ],
+      "NeedsCompilation": "yes"
     },
     "S4Arrays": {
       "Package": "S4Arrays",
@@ -3440,6 +3949,25 @@
       ],
       "NeedsCompilation": "no"
     },
+    "SingleCellExperiment": {
+      "Package": "SingleCellExperiment",
+      "Version": "1.34.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "SummarizedExperiment"
+      ],
+      "Imports": [
+        "methods",
+        "utils",
+        "stats",
+        "S4Vectors",
+        "BiocGenerics",
+        "GenomicRanges",
+        "DelayedArray"
+      ],
+      "NeedsCompilation": "no"
+    },
     "snow": {
       "Package": "snow",
       "Version": "0.4-4",
@@ -3488,6 +4016,47 @@
         "XVector"
       ],
       "NeedsCompilation": "yes"
+    },
+    "sparseMatrixStats": {
+      "Package": "sparseMatrixStats",
+      "Version": "1.24.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "MatrixGenerics (>= 1.5.3)"
+      ],
+      "Imports": [
+        "Rcpp",
+        "Matrix",
+        "matrixStats (>= 0.60.0)",
+        "methods"
+      ],
+      "LinkingTo": [
+        "Rcpp"
+      ],
+      "NeedsCompilation": "yes"
+    },
+    "SpatialExperiment": {
+      "Package": "SpatialExperiment",
+      "Version": "1.22.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "R (>= 4.1.0)",
+        "methods",
+        "SingleCellExperiment"
+      ],
+      "Imports": [
+        "rjson",
+        "grDevices",
+        "magick",
+        "utils",
+        "S4Vectors",
+        "SummarizedExperiment",
+        "BiocGenerics",
+        "BiocFileCache"
+      ],
+      "NeedsCompilation": "no"
     },
     "SQUAREM": {
       "Package": "SQUAREM",
@@ -3897,6 +4466,38 @@
       ],
       "NeedsCompilation": "yes"
     },
+    "txdbmaker": {
+      "Package": "txdbmaker",
+      "Version": "1.8.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Depends": [
+        "BiocGenerics",
+        "S4Vectors (>= 0.47.6)",
+        "Seqinfo",
+        "GenomicRanges (>= 1.61.1)",
+        "GenomicFeatures (>= 1.61.4)"
+      ],
+      "Imports": [
+        "methods",
+        "utils",
+        "stats",
+        "tools",
+        "httr",
+        "rjson",
+        "DBI",
+        "RSQLite (>= 2.0)",
+        "IRanges",
+        "UCSC.utils (>= 1.7.1)",
+        "GenomeInfoDb",
+        "AnnotationDbi",
+        "Biobase",
+        "BiocIO",
+        "rtracklayer",
+        "biomaRt (>= 2.59.1)"
+      ],
+      "NeedsCompilation": "no"
+    },
     "tzdb": {
       "Package": "tzdb",
       "Version": "0.5.0",
@@ -3909,6 +4510,20 @@
         "cpp11 (>= 0.5.2)"
       ],
       "NeedsCompilation": "yes"
+    },
+    "UCSC.utils": {
+      "Package": "UCSC.utils",
+      "Version": "1.8.0",
+      "Source": "Bioconductor",
+      "Repository": "Bioconductor 3.23",
+      "Imports": [
+        "methods",
+        "stats",
+        "httr",
+        "jsonlite",
+        "S4Vectors (>= 0.47.6)"
+      ],
+      "NeedsCompilation": "no"
     },
     "utf8": {
       "Package": "utf8",

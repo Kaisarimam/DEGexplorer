@@ -15,13 +15,14 @@ recommended <- c("plotly", "svglite", "openxlsx", "gridExtra", "jsonlite", "curl
 # DESeq2, limma, edgeR and EBSeq are the Analysis-tab engines (limma-voom also uses edgeR)
 bioc <- c("clusterProfiler", "org.Hs.eg.db", "enrichplot", "pathview",
           "fgsea", "GO.db",   # gene set enrichment analysis
+          "GSVA", "goseq", "graphite", "SPIA",   # sample scores, gene length bias, pathway topology (SPIA: only to check against the package)
           "DESeq2", "limma", "edgeR", "EBSeq", "apeglm",
           "sva", "WGCNA",   # ComBat-seq batch views; co-expression modules
           "stageR",   # stage-wise testing for transcript-level analysis
           "DEXSeq", "DRIMSeq", "satuRn")   # transcript usage (DTU); edgeR / limma diffSplice need nothing extra
 # Other organisms: install that organism's OrgDb for GO / KEGG enrichment, e.g.
 # BiocManager::install("org.Mm.eg.db")   # mouse; org.Rn.eg.db rat, org.Dr.eg.db zebrafish, ...
-cran_extra <- c("msigdbr", "ggarchery", "ashr")   # ashr: DESeq2 fold-change shrinkage
+cran_extra <- c("msigdbr", "babelgene", "RSQLite", "ggarchery", "ashr")   # babelgene: orthologs; RSQLite: Disease Ontology; ashr: DESeq2 fold-change shrinkage
 
 install_missing <- function(pkgs) {
   miss <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]

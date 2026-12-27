@@ -1,5 +1,5 @@
 # =============================================================================
-# enrichment.R -- GO / KEGG / MSigDB over-representation analysis
+# enrichment.R -- over-representation analysis (ORA) and its figures
 #
 # clusterProfiler, the organism's OrgDb (org.Hs.eg.db for human, org.Mm.eg.db
 # for mouse, ...), enrichplot and msigdbr are all optional. The rest of the app
@@ -17,19 +17,7 @@ HAS_ORGDB           <- has_pkg("org.Hs.eg.db")
 HAS_MSIGDBR         <- has_pkg("msigdbr")
 HAS_GRIDEXTRA       <- has_pkg("gridExtra")
 
-MSIGDB_DATABASES <- c("HALLMARK", "REACTOME", "WIKIPATHWAYS", "IMMUNESIGDB", "GOBP_MSIG", "TFT")
-
-ENRICH_DATABASES <- c(
-  "GO (organism OrgDb): Biological Process" = "BP",
-  "GO (organism OrgDb): Molecular Function" = "MF",
-  "GO (organism OrgDb): Cellular Component" = "CC",
-  "KEGG pathway"             = "KEGG",
-  "MSigDB: Hallmark"         = "HALLMARK",
-  "MSigDB: Reactome"         = "REACTOME",
-  "MSigDB: WikiPathways"     = "WIKIPATHWAYS",
-  "MSigDB: ImmuneSigDB"      = "IMMUNESIGDB",
-  "MSigDB: TF targets"       = "TFT"
-)
+# The databases themselves are listed in R/gene_sets.R.
 
 # ---- GO, official Gene Ontology Consortium release (bundled) ----------------
 #
@@ -60,16 +48,6 @@ go_release_version <- function() {
   if (!length(x)) return(NA_character_)
   trimws(sub("^release:", "", x[1]))
 }
-
-local({
-  v <- go_release_version()
-  if (!is.na(v)) {
-    lab <- paste0("GO release ", v, " (human): ",
-                  c("Biological Process", "Molecular Function", "Cellular Component"))
-    ENRICH_DATABASES <<- append(ENRICH_DATABASES,
-                                stats::setNames(GO_RELEASE_DATABASES, lab), after = 3)
-  }
-})
 
 .go_release_cache <- new.env(parent = emptyenv())
 
@@ -115,115 +93,19 @@ go_release_term2gene <- function(database, symbol_map) {
 
 #' Which optional packages are missing for a given database / plot choice?
 #'
-#' Also reports, as a line starting with "#", a database that cannot serve the
-#' organism (the bundled GO release is human only; MSigDB covers the organisms
-#' msigdbr knows).
+#' Lines that start with "#" are explanations: a database that cannot serve the organism.
 enrichment_missing_packages <- function(database, plot_type = "dot", organism = NULL) {
   org <- organism %||% .default_organism()
-  miss <- character(0)
-  if (identical(database, "KEGG") && !kegg_enabled()) return(paste("#", KEGG_OFF_NOTE))
-  need_orgdb <- database %in% c("BP", "MF", "CC", "KEGG")
-  orgdb_line <- if (need_orgdb) organism_orgdb_missing(org) else NULL
-  if (!HAS_CLUSTERPROFILER && !is.null(orgdb_line) && startsWith(orgdb_line, "BiocManager")) {
-    miss <- c(miss, sprintf('BiocManager::install(c("clusterProfiler", "%s"))', org$orgdb))
-  } else {
-    if (!HAS_CLUSTERPROFILER) miss <- c(miss, 'BiocManager::install("clusterProfiler")')
-    if (!is.null(orgdb_line)) miss <- c(miss, if (startsWith(orgdb_line, "BiocManager")) orgdb_line
-                                              else paste("#", orgdb_line, "Set its OrgDb package under Organism (Other)."))
+  miss <- term_set_missing_packages(database, org)
+  if (length(miss) && all(startsWith(miss, "#")) && identical(database, "KEGG") && !kegg_enabled()) return(miss)
+  miss <- setdiff(miss, 'BiocManager::install("GO.db")')      # clusterProfiler brings it
+  if (!HAS_CLUSTERPROFILER) {
+    db <- grep('^BiocManager::install\\("org\\.', miss, value = TRUE)
+    miss <- c(if (length(db)) sprintf('BiocManager::install(c("clusterProfiler", "%s"))', org$orgdb) else 'BiocManager::install("clusterProfiler")',
+              setdiff(miss, c(db, 'BiocManager::install("clusterProfiler")')))
   }
-  if (database %in% GO_RELEASE_DATABASES && !identical(org$key, "human")) {
-    miss <- c(miss, sprintf("# The bundled GO release is built from the human GAF; for %s choose a 'GO (organism OrgDb)' database.", org$label))
-  }
-  if (database %in% MSIGDB_DATABASES) {
-    if (!HAS_MSIGDBR) miss <- c(miss, 'install.packages("msigdbr")')
-    if (!nzchar(org$msigdbr %||% "")) miss <- c(miss, sprintf("# MSigDB has no gene sets for %s.", org$label))
-  }
-  if (plot_type %in% c("cnet", "emap", "heat") && !HAS_ENRICHPLOT) {
-    miss <- c(miss, 'BiocManager::install("enrichplot")')
-  }
+  if (plot_type %in% c("cnet", "emap", "heat") && !HAS_ENRICHPLOT) miss <- c(miss, 'BiocManager::install("enrichplot")')
   miss
-}
-
-# ---- MSigDB retrieval -------------------------------------------------------
-
-.msigdbr_cache <- new.env(parent = emptyenv())
-
-#' Fetch an MSigDB collection, tolerating the v10 rename of
-#' category/subcategory to collection/subcollection.
-fetch_msigdbr_raw <- function(collection, subcollection_options = NULL, species = "Homo sapiens") {
-  try_one <- function(subcoll) {
-    a1 <- list(species = species, collection = collection)
-    if (!is.null(subcoll)) a1$subcollection <- subcoll
-    r <- tryCatch(do.call(msigdbr::msigdbr, a1), error = function(e) NULL)
-    if (is.null(r)) {
-      a2 <- list(species = species, category = collection)
-      if (!is.null(subcoll)) a2$subcategory <- subcoll
-      r <- tryCatch(do.call(msigdbr::msigdbr, a2), error = function(e) NULL)
-    }
-    r
-  }
-  if (is.null(subcollection_options)) {
-    r <- try_one(NULL)
-    if (is.null(r) || nrow(r) == 0) stop("msigdbr returned no gene sets for collection '", collection, "'.")
-    return(r)
-  }
-  for (sc in subcollection_options) {
-    r <- try_one(sc)
-    if (!is.null(r) && nrow(r) > 0) return(r)
-  }
-  stop("Could not retrieve MSigDB collection '", collection, "'. ",
-       "Check msigdbr::msigdbr_collections() for the names your version uses.")
-}
-
-fetch_msigdbr_cached <- function(collection, subcollection_options = NULL, species = "Homo sapiens") {
-  key <- paste(species, collection, paste(subcollection_options, collapse = "|"), sep = "::")
-  if (!is.null(.msigdbr_cache[[key]])) return(.msigdbr_cache[[key]])
-  r <- fetch_msigdbr_raw(collection, subcollection_options, species)
-  .msigdbr_cache[[key]] <- r
-  r
-}
-
-pretty_msigdb_name <- function(x) {
-  x <- gsub("^(HALLMARK_|REACTOME_|WP_|GOBP_|GOMF_|GOCC_|BIOCARTA_|PID_)", "", x)
-  # Sentence case, but gene names and abbreviations keep their capitals: "E2F targets"
-  caps <- c("DNA", "RNA", "MYC", "KRAS", "WNT", "TNF", "TNFA", "TGF", "AKT", "MTOR", "MAPK", "ERK", "EGFR", "VEGF", "HIPPO",
-            "NOTCH", "STAT", "JAK", "UV", "ATP", "ADP", "GTP", "NADPH", "NAD", "TCA", "ER", "GPCR", "TCR", "BCR", "TLR", "MHC", "HIV", "HCMV", "SARS", "COV", "ROS",
-            "TP", "RHO", "RAS", "RAF", "PI", "AMPK", "CREB", "GABA", "NMDA", "FGFR", "IGF", "PDGF", "INSR", "KIT", "ALK", "RET", "PTEN", "RUNX", "SUMO", "APC", "NK")
-  one <- function(w) {
-    keep <- grepl("[0-9]", w) | w %in% caps
-    own <- c(MRNA = "mRNA", RRNA = "rRNA", TRNA = "tRNA", NCRNA = "ncRNA", MIRNA = "miRNA", LNCRNA = "lncRNA", GTPASE = "GTPase", GTPASES = "GTPases", ATPASE = "ATPase", NFKB = "NF-kB")
-    mixed <- w %in% names(own); w[mixed] <- own[w[mixed]]; keep <- keep | mixed
-    w[!keep] <- tolower(w[!keep])
-    if (length(w) && !keep[1]) substr(w[1], 1, 1) <- toupper(substr(w[1], 1, 1))
-    paste(w, collapse = " ")
-  }
-  vapply(strsplit(x, "_", fixed = TRUE), one, "")
-}
-
-msigdb_term2gene <- function(database, species = "Homo sapiens") {
-  spec <- switch(database,
-    "HALLMARK"     = list(c = "H",  s = NULL),
-    "REACTOME"     = list(c = "C2", s = c("REACTOME", "CP:REACTOME")),
-    "WIKIPATHWAYS" = list(c = "C2", s = c("WIKIPATHWAYS", "CP:WIKIPATHWAYS")),
-    "IMMUNESIGDB"  = list(c = "C7", s = c("IMMUNESIGDB")),
-    "TFT"          = list(c = "C3", s = c("TFT:GTRD", "GTRD", "TFT")),
-    "GOBP_MSIG"    = list(c = "C5", s = c("GO:BP", "BP")),
-    stop("Unknown MSigDB database: ", database)
-  )
-  raw <- as.data.frame(fetch_msigdbr_cached(spec$c, spec$s, species))
-  gcol <- intersect(c("ensembl_gene", "human_ensembl_gene"), colnames(raw))[1]
-  if (is.na(gcol)) stop("msigdbr output has no Ensembl gene id column.")
-  t2g <- unique(raw[, c("gs_name", gcol)])
-  colnames(t2g) <- c("term", "gene")
-  t2g <- t2g[!is.na(t2g$gene) & t2g$gene != "", , drop = FALSE]
-  scol <- intersect(c("gene_symbol", "human_gene_symbol"), colnames(raw))[1]
-  t2s <- if (is.na(scol)) NULL else {
-    x <- unique(raw[, c("gs_name", scol)]); colnames(x) <- c("term", "gene")
-    x[!is.na(x$gene) & x$gene != "", , drop = FALSE]
-  }
-  t2n <- unique(data.frame(term = t2g$term, name = pretty_msigdb_name(t2g$term),
-                           stringsAsFactors = FALSE))
-  list(t2g = t2g, t2s = t2s, t2n = t2n)
 }
 
 # ---- run --------------------------------------------------------------------
@@ -235,17 +117,38 @@ msigdb_term2gene <- function(database, species = "Homo sapiens") {
 #' symbols) is used for the bundled GO release, and as a fallback when the
 #' organism's databases do not know the ids. Results carry a `geneID_ensembl`
 #' column with the table's own ids, so pathway genes map back to the plots.
+#' `universe` NULL means every gene of the database. The size limits default to those of
+#' clusterProfiler for GO and KEGG (10 to 500 genes) and to 5 to 500 for the other databases.
+#' Table ids and their NCBI Gene ids, one row per pair (an id can have several).
+entrez_pairs <- function(ids, organism, symbol_map = NULL) {
+  kt <- orgdb_keytype(organism$orgdb, ids, symbol_map); m <- data.frame(id = names(kt$map), k = unname(kt$map), stringsAsFactors = FALSE); m <- m[!is.na(m$k), ]
+  if (kt$keytype == "ENTREZID") return(stats::setNames(m, c("id", "key")))
+  b <- tryCatch(suppressMessages(suppressWarnings(clusterProfiler::bitr(unique(m$k), kt$keytype, "ENTREZID", organism$orgdb))), error = function(e) NULL)
+  if (is.null(b) || !nrow(b)) stop("None of the genes has an NCBI Gene (Entrez) id. Check the Organism setting.")
+  i <- split(as.character(b$ENTREZID), b[[1]])[m$k]; n <- lengths(i); unique(data.frame(id = rep(m$id, n), key = unlist(i, use.names = FALSE), stringsAsFactors = FALSE))
+}
+
+ALL_TESTED <- "(all tested genes)"
+
+#' How many background genes the test counted (the second number of BgRatio).
+ora_background_size <- function(res) {
+  b <- if (is.null(res) || !methods::is(res, "enrichResult")) NULL else res@result$BgRatio
+  if (length(b)) as.integer(sub(".*/", "", b[1])) else NA_integer_
+}
+
 run_enrichment <- function(genes, universe, database = "BP",
                            pvalue_cutoff = 0.05, qvalue_cutoff = 0.2,
-                           symbol_map = NULL, organism = NULL) {
+                           symbol_map = NULL, organism = NULL, p_adjust = "BH",
+                           min_size = NULL, max_size = NULL, custom = NULL) {
   org <- organism %||% .default_organism()
+  lo <- min_size %||% (GENE_SET_CATALOGUE[[database]]$min %||% 5); hi <- max_size %||% (GENE_SET_CATALOGUE[[database]]$max %||% 500)
   miss <- enrichment_missing_packages(database, organism = org)
   if (length(miss)) {
     stop(if (all(startsWith(miss, "#"))) paste(sub("^# ", "", miss), collapse = " ")
          else paste0("Required package(s) not installed. Run:\n", paste(miss, collapse = "\n")))
   }
   genes <- unique(genes[!is.na(genes)])
-  universe <- unique(universe[!is.na(universe)])
+  whole <- is.null(universe); universe <- unique(universe[!is.na(universe)])
   if (length(genes) < 3) {
     stop("Need at least 3 genes to run enrichment (", length(genes), " supplied).")
   }
@@ -255,35 +158,39 @@ run_enrichment <- function(genes, universe, database = "BP",
       paste(unique(stats::na.omit(unlist(key_to_id[k], use.names = FALSE))), collapse = "/"), character(1))
     res
   }
-  tag <- function(res, keytype) {
-    if (!is.null(res)) { attr(res, "dex_orgdb") <- org$orgdb; attr(res, "dex_keytype") <- keytype }
+  tag <- function(res, keytype, version = NULL) {
+    if (!is.null(res)) { attr(res, "dex_orgdb") <- org$orgdb; attr(res, "dex_keytype") <- keytype; attr(res, "dex_version") <- version
+      attr(res, "dex_settings") <- list(p_adjust = p_adjust, min_size = lo, max_size = hi) }
     res
   }
 
   if (database %in% c("BP", "MF", "CC", "KEGG")) {
-    kt <- orgdb_keytype(org$orgdb, unique(c(genes, universe)), symbol_map)
-    key_to_id <- split(names(kt$map), unname(kt$map))
-    g2 <- unique(stats::na.omit(unname(kt$map[genes])))
-    u2 <- unique(stats::na.omit(unname(kt$map[universe])))
+    # Both are tested on NCBI Gene (Entrez) ids, as enrichGO() does since clusterProfiler 4.20: a gene
+    # with several Ensembl ids, for example on alternative versions of chromosome 6, counts once.
+    m <- entrez_pairs(unique(c(genes, universe)), org, symbol_map)
+    g2 <- unique(m$key[m$id %in% genes]); u2 <- unique(m$key[m$id %in% universe]); key_to_id <- split(m$id, m$key)
+    if (length(g2) < 3) stop("Too few of the genes have an NCBI Gene (Entrez) id for this database.")
     if (database != "KEGG") {
-      res <- clusterProfiler::enrichGO(
-        gene = g2, universe = u2, OrgDb = org$orgdb,
-        keyType = kt$keytype, ont = database, pAdjustMethod = "BH",
-        pvalueCutoff = pvalue_cutoff, qvalueCutoff = qvalue_cutoff, readable = FALSE)
-      return(tag(back_map(res, key_to_id), kt$keytype))
+      # What enrichGO() calculates, with the gene sets read faster (see orgdb_go_sets)
+      ck <- paste(org$orgdb, "ENTREZID", database)
+      if (is.null(.term_set_cache[[ck]])) { s <- orgdb_go_sets(org$orgdb, "ENTREZID", database); .term_set_cache[[ck]] <- list(sets = s$sets, names = s$names, version = orgdb_version(org$orgdb)) }
+      ts <- .term_set_cache[[ck]]
+      res <- clusterProfiler::enricher(
+        gene = g2, universe = if (whole) NULL else u2,
+        TERM2GENE = data.frame(term = rep(names(ts$sets), lengths(ts$sets)), gene = unlist(ts$sets, use.names = FALSE)),
+        TERM2NAME = data.frame(term = names(ts$names), name = unname(ts$names)), pAdjustMethod = p_adjust, minGSSize = lo, maxGSSize = hi,
+        pvalueCutoff = pvalue_cutoff, qvalueCutoff = qvalue_cutoff)
+      if (!is.null(res)) { res@ontology <- database; res@keytype <- "ENTREZID"; d <- AnnotationDbi::metadata(getExportedValue(org$orgdb, org$orgdb)); res@organism <- d$value[d$name == "ORGANISM"][1] }
+      return(tag(back_map(res, key_to_id), "ENTREZID", ts$version))
     }
-    map <- suppressMessages(suppressWarnings(clusterProfiler::bitr(g2, kt$keytype, "ENTREZID", org$orgdb)))
-    uni <- suppressMessages(suppressWarnings(clusterProfiler::bitr(u2, kt$keytype, "ENTREZID", org$orgdb)))
-    if (nrow(map) < 3) stop("Too few genes mapped to Entrez IDs for KEGG enrichment.")
     if (!nzchar(org$kegg %||% "")) stop("No KEGG organism code is set for ", org$label, ".")
     # KEGG gene ids are NCBI Gene ids for most vertebrates; other organisms are converted.
     kegg_kt <- if (org$kegg %in% c("hsa", "mmu", "rno", "dre", "gga", "ssc", "bta", "cfa", "mcc")) "kegg" else "ncbi-geneid"
     res <- clusterProfiler::enrichKEGG(
-      gene = unique(map$ENTREZID), universe = unique(uni$ENTREZID),
-      organism = org$kegg, keyType = kegg_kt, pAdjustMethod = "BH",
+      gene = g2, universe = if (whole) NULL else u2,
+      organism = org$kegg, keyType = kegg_kt, pAdjustMethod = p_adjust, minGSSize = lo, maxGSSize = hi,
       pvalueCutoff = pvalue_cutoff, qvalueCutoff = qvalue_cutoff)
-    ez_to_id <- lapply(split(map[[kt$keytype]], map$ENTREZID), function(k) unlist(key_to_id[k], use.names = FALSE))
-    return(tag(back_map(res, ez_to_id), "ENTREZID"))
+    return(tag(back_map(res, key_to_id), "ENTREZID", paste("KEGG, read", format(Sys.Date()))))
   }
 
   if (database %in% GO_RELEASE_DATABASES) {
@@ -291,33 +198,37 @@ run_enrichment <- function(genes, universe, database = "BP",
     t2 <- go_release_term2gene(database, symbol_map)
     # Same gene-set size limits as enrichGO's defaults, so the two GO sources
     # are directly comparable.
-    return(clusterProfiler::enricher(
-      gene = genes, universe = universe,
-      TERM2GENE = t2$t2g, TERM2NAME = t2$t2n, pAdjustMethod = "BH",
+    res <- clusterProfiler::enricher(
+      gene = genes, universe = if (whole) NULL else universe,
+      TERM2GENE = t2$t2g, TERM2NAME = t2$t2n, pAdjustMethod = p_adjust,
       pvalueCutoff = pvalue_cutoff, qvalueCutoff = qvalue_cutoff,
-      minGSSize = 10, maxGSSize = 500))
+      minGSSize = lo, maxGSSize = hi)
+    if (!is.null(res)) { attr(res, "dex_version") <- paste("GO release", go_release_version()); attr(res, "dex_settings") <- list(p_adjust = p_adjust, min_size = lo, max_size = hi) }
+    return(res)
   }
 
-  # MSigDB: match by Ensembl id, or by symbol when the ids are not Ensembl ids.
-  t2 <- msigdb_term2gene(database, org$msigdbr)
-  base <- function(x) sub("\\.[0-9]+$", "", x)
-  if (mean(base(universe) %in% t2$t2g$gene) >= 0.3) {
-    key <- stats::setNames(base(universe), universe); sets <- t2$t2g
-  } else if (!is.null(symbol_map) && !is.null(t2$t2s)) {
-    key <- stats::setNames(unname(symbol_map[universe]), universe); sets <- t2$t2s
-  } else stop("Few of the gene ids match MSigDB's ", org$label, " gene sets.")
+  # Every other database, and GMT files: the sets come keyed the way the database names its genes.
+  ts <- term_gene_sets(database, unique(c(universe, genes)), symbol_map, org, custom)
+  key <- ts$key; key <- key[!is.na(key) & nzchar(key)]
   key_to_id <- split(names(key), unname(key))
+  t2g <- data.frame(term = rep(names(ts$sets), lengths(ts$sets)), gene = unlist(ts$sets, use.names = FALSE), stringsAsFactors = FALSE)
+  bg <- if (whole) NULL else unique(stats::na.omit(unname(key[universe])))
+  # enricher() ignores genes that are in no set at all. That suits a database, where such genes
+  # are simply not annotated, but not a short GMT file: with 80 genes in the file, 20,000 tested
+  # genes would shrink to a background of 80. All tested genes then enter as one extra set, too
+  # large to be tested itself, so that both the background and the gene list are counted in full.
+  all_count <- identical(database, "CUSTOM") && !whole
+  if (all_count) { t2g <- rbind(t2g, data.frame(term = ALL_TESTED, gene = bg)); hi <- min(hi, length(bg) - 1) }
   res <- clusterProfiler::enricher(
-    gene = unique(stats::na.omit(unname(key[genes]))), universe = unique(stats::na.omit(unname(key))),
-    TERM2GENE = sets, TERM2NAME = t2$t2n, pAdjustMethod = "BH",
+    gene = unique(stats::na.omit(unname(key[genes]))), universe = bg,
+    TERM2GENE = t2g, TERM2NAME = data.frame(term = names(ts$names), name = unname(ts$names), stringsAsFactors = FALSE), pAdjustMethod = p_adjust,
     pvalueCutoff = pvalue_cutoff, qvalueCutoff = qvalue_cutoff,
-    minGSSize = 5, maxGSSize = 500)
-  res <- back_map(res, key_to_id)
-  if (!is.null(res)) {
-    attr(res, "dex_orgdb") <- org$orgdb
-    attr(res, "dex_keytype") <- if (identical(sets, t2$t2s)) "SYMBOL" else "ENSEMBL"
-  }
-  res
+    minGSSize = lo, maxGSSize = hi)
+  if (all_count && !is.null(res)) res@geneSets[[ALL_TESTED]] <- NULL
+  src <- if (identical(database, "CUSTOM")) "custom" else GENE_SET_CATALOGUE[[database]]$source
+  sym <- if (is.null(symbol_map)) character(0) else unname(symbol_map[names(key)])
+  kt <- if (src == "do") "ENTREZID" else if (length(sym) && mean(unname(key) == sym, na.rm = TRUE) > 0.9) "SYMBOL" else "ENSEMBL"
+  tag(back_map(res, key_to_id), kt, ts$version)
 }
 
 #' Gene ids to test: transcript-level tables map each transcript to its gene
@@ -614,6 +525,7 @@ make_emapplot <- function(res, top_n = 20, style = default_style(), title = "") 
   if (!HAS_ENRICHPLOT) stop("The enrichplot package is required for this plot type.")
   df <- as.data.frame(res)
   if (nrow(df) < 2) stop("At least 2 significant terms are needed for an enrichment map.")
+  if (nrow(df) < 5) return(make_native_emap(df, top_n, cutoff = 1, style = style, title = title))   # enrichplot cannot draw so few
   r2 <- tryCatch(enrichplot::pairwise_termsim(res),
                  error = function(e) stop("Could not compute term similarity: ", conditionMessage(e)))
   enrichplot::emapplot(r2, showCategory = min(top_n, nrow(df))) + ggplot2::ggtitle(title)

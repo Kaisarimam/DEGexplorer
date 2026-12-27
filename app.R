@@ -3,7 +3,7 @@
 #
 #   Differential expression (groups, interactions, time courses), transcript usage |
 #   volcano | MA | scatter | PCA | heatmap | gene clusters |
-#   GO/KEGG/MSigDB over-representation and GSEA | gene intelligence
+#   enrichment (ORA, goseq, GSEA, CAMERA, ROAST, GSVA, SPIA) | gene intelligence
 #
 # Run with:   shiny::runApp()      (from this directory)
 #        or:  R -e 'shiny::runApp("path/to/DEGexplorer", launch.browser = TRUE)'
@@ -53,12 +53,12 @@ dex$app_file <- local(function(...) {
 }, envir = dex)
 
 # ---- load modules -----------------------------------------------------------
-for (f in c("hosting.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
-            "plots_de.R", "plots_qc.R", "enrichment.R", "enrichment_tables.R",
-            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "clusters.R", "interactive.R",
+for (f in c("hosting.R", "help.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
+            "plots_de.R", "plots_qc.R", "enrichment.R", "gene_sets.R", "enrichment_tables.R",
+            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "gene_set_methods.R", "gene_set_export.R", "clusters.R", "interactive.R",
             "sheet_editor.R", "organisms.R", "annotation_sources.R", "transcripts.R",
             "de_analysis.R", "dtu.R", "de_qc.R", "de_report.R", "analysis_ui.R", "analysis_server.R",
-            "gene_explorer.R", "gene_set_tabs.R",
+            "gene_explorer.R", "gene_set_tabs.R", "enrichment_tabs.R",
             "ui.R", "server.R")) {
   source(dex$app_file("R", f), local = dex, encoding = "UTF-8")
 }

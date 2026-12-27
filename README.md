@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24370298.svg)](https://doi.org/10.5281/zenodo.24370298)
 
-DEGexplorer is an R Shiny app for RNA-seq differential expression analysis. You give it a count matrix, or a results table you already have, and work through the rest by clicking: choose the comparison, check the quality control plots, look at individual genes, run GO and KEGG enrichment, and export the figures.
+DEGexplorer is an R Shiny app for RNA-seq differential expression analysis. You give it a count matrix, or a results table you already have, and work through the rest by clicking: choose the comparison, check the quality control plots, look at individual genes, find the pathways behind them, and export the figures.
 
 **[Try it in your browser](https://kaisarimam-degexplorer.share.connect.posit.cloud)**, with nothing to install. For your own work, run it on your computer: your count data then aren't uploaded anywhere. You need R installed, but you don't need to write any R code.
 
@@ -10,14 +10,16 @@ DEGexplorer is an R Shiny app for RNA-seq differential expression analysis. You 
 
 ## What it does
 
-You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. Besides comparing two groups, you can test whether an effect differs between groups (an interaction) and follow expression over a time course. You can also skip that step and load results from elsewhere: nf-core/differentialabundance output, edgeR tables, or any table with a fold change and a p-value.
+You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. Besides comparing two groups, you can test whether an effect differs between groups (an interaction) and follow expression over a time course. Custom contrasts such as `(drugA + drugB)/2 - control` answer questions that involve more than two groups. You can also skip that step and load results from elsewhere: nf-core/differentialabundance output, edgeR tables, or any table with a fold change and a p-value.
 
 Either way, you can then:
 
 - draw volcano, MA, scatter, PCA and heatmap figures, and set the fonts, colours, labels and size yourself. The first four also have an interactive version you can zoom and hover over
 - plot any gene in the matrix, including the ones that didn't change
 - group genes with similar expression profiles, with k-means or WGCNA
-- test GO, KEGG and MSigDB gene sets with over-representation analysis or GSEA, and draw the results as dot plots, networks, Sankey plots and more
+- test gene sets from 49 databases (GO, KEGG, Reactome, WikiPathways, MSigDB, transcription factor and miRNA targets, diseases, cell types, drug signatures) or your own GMT file
+- choose the method that fits your question: over-representation analysis with or without gene length correction, GSEA, CAMERA, ROAST, GSVA, ssGSEA or SPIA
+- compare the enrichment of several comparisons side by side, and draw a STRING protein network
 - build a report on your genes of interest, with database links and recent papers
 
 If you have transcript-level counts from Salmon, kallisto or RSEM, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
@@ -25,6 +27,10 @@ If you have transcript-level counts from Salmon, kallisto or RSEM, DEGexplorer c
 <img src="man/figures/timecourse_profiles.png" width="54%" alt="Expression of three genes over a time course in control and treated samples"> <img src="man/figures/clusters_profiles.png" width="44%" alt="Genes grouped into clusters by their expression profile over time">
 
 *Left: three genes from a time course that respond late, early or by going down (simulated example). Right: the significant genes of that time course, sorted into clusters by the shape of their profile.*
+
+New to these methods? Pause on any label, menu entry or table header to see what it means, with an example and papers to read. The **Help** tab lists all explanations.
+
+<img src="man/figures/app_help.png" width="70%" alt="Explanation of the background genes, opened on the enrichment tab">
 
 After an analysis you can download an R script that repeats it. The script calls DESeq2, limma, edgeR or the other packages directly, so you can check the numbers yourself, or pass the analysis on to someone who doesn't have the app.
 
@@ -71,7 +77,7 @@ To start the app, open R in the `DEGexplorer` folder and run:
 shiny::runApp()
 ```
 
-R 4.2 or newer is recommended. Version 1.1.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
+R 4.2 or newer is recommended. Version 1.2.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
 
 If a package for one of the analysis methods is missing, the **Analysis** tab shows the command that installs it.
 
@@ -109,7 +115,7 @@ The [user guide](docs/user-guide.md#running-a-differential-expression-analysis) 
 
 ## Which organisms?
 
-Differential expression, clustering and the plots work for any organism. GSEA also takes your own gene sets as a GMT file. GO and KEGG enrichment are ready for 13: human, mouse, rat, zebrafish, chicken, pig, cow, dog, rhesus macaque, fruit fly, *C. elegans*, yeast and *Arabidopsis*. For another organism, choose **Other** and give the name of its Bioconductor annotation package.
+Differential expression, clustering and the plots work for any organism. The enrichment methods also take your own gene sets as a GMT file. GO and KEGG enrichment are ready for 13: human, mouse, rat, zebrafish, chicken, pig, cow, dog, rhesus macaque, fruit fly, *C. elegans*, yeast and *Arabidopsis*. For another organism, choose **Other** and give the name of its Bioconductor annotation package.
 
 ## Enrichment figures
 
@@ -128,7 +134,8 @@ The [user guide](docs/user-guide.md#enrichment-gallery) shows all ten figure typ
 
 - The sign of a fold change depends on the reference group. Check which group is the reference before you call a gene up or down.
 - If you load a table that contains only significant genes, also load the unfiltered table. Enrichment has to compare your genes with every gene that was tested.
-- KEGG enrichment, GTF downloads and live gene lookups need an internet connection.
+- GTF downloads, live gene lookups, STRING and KEGG need an internet connection. Most other gene set databases need it once and are then kept on your computer.
+- Over-representation analysis compares your genes with the genes that were tested. If you change the background, say so in your methods section.
 - If the app stops with an "invalid input" or "unable to translate" message, R isn't using UTF-8. Run `Sys.setlocale("LC_ALL", "en_US.UTF-8")` and start it again.
 
 ## Help and documentation
@@ -143,14 +150,14 @@ If something breaks or isn't clear, please [open an issue](https://github.com/Ka
 
 If DEGexplorer helped with your work, please cite it:
 
-> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25635401
+> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.2.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25681169
 
-That DOI is for version 1.1.0. To cite the software in general, use [10.5281/zenodo.24370298](https://doi.org/10.5281/zenodo.24370298), which always leads to the latest version. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
+That DOI is for version 1.2.0. To cite the software in general, use [10.5281/zenodo.24370298](https://doi.org/10.5281/zenodo.24370298), which always leads to the latest version. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
 
-Please also cite the methods and databases behind your results, such as DESeq2, clusterProfiler or MSigDB. They are listed in the [user guide](docs/user-guide.md#what-to-cite).
+Please also cite the methods and databases behind your results, such as DESeq2, clusterProfiler or MSigDB. They are listed in the [user guide](docs/user-guide.md#what-to-cite) and, with DOIs, in the **Help** tab.
 
 ## Author and licence
 
 DEGexplorer was written by Md Kaisar Imam ([ORCID 0009-0002-2543-5513](https://orcid.org/0009-0002-2543-5513)) at the CSIR-Institute of Genomics and Integrative Biology, New Delhi.
 
-The code is released under the [MIT licence](LICENSE). The Gene Ontology data included with it are © Gene Ontology Consortium and are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). No KEGG data are included: the app fetches KEGG pathways from KEGG when you run an analysis, under [KEGG's own terms](https://www.kegg.jp/kegg/legal.html).
+The code is released under the [MIT licence](LICENSE). The Gene Ontology data included with it are © Gene Ontology Consortium and are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). No other gene set database is included. The app fetches them when you use them, under their own terms: [KEGG](https://www.kegg.jp/kegg/legal.html) is free for academic use, [MSigDB](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp) is mostly under CC BY 4.0 with extra terms for its KEGG and BioCarta sets, the Enrichr libraries are free for non-profit use, and STRING is under CC BY 4.0.
