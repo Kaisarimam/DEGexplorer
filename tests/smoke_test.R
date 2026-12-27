@@ -1570,7 +1570,8 @@ check("every help entry has a short text, a definition, an example and a caution
 check("no control and no label is explained twice", !anyDuplicated(unlist(lapply(hp, `[[`, "i"))) && !anyDuplicated(tolower(unlist(lapply(hp, `[[`, "t")))))
 check("the help reaches the page as valid JSON", { j <- jsonlite::fromJSON(help_json(), simplifyVector = FALSE); length(j$terms) == length(hp) && j$inputs$padj_cutoff == "padj" && j$text[["generatio"]] == "generatio" && length(j$suffix) > 20 })
 if (has("shiny", "DT", "shinyjs", "colourpicker", "shinythemes")) check("every control of the app has an explanation", { e <- new.env(); app <- suppressPackageStartupMessages(source(file.path(root, "app.R"), chdir = TRUE, local = e)); u <- as.character(e$dex$app_ui())
-  id <- unique(unlist(regmatches(u, gregexpr('(?<=<(?:input|select|textarea) id=")[^"]+', u, perl = TRUE)))); id <- c(id, unique(unlist(regmatches(u, gregexpr('(?<=<select class="shiny-input-select" id=")[^"]+|(?<=<div id=")[^"]+(?=" class="form-group shiny-input-(?:radio|checkbox)group)', u, perl = TRUE)))))
+  grab <- function(p) sub('.* id="([^"]+)".*', "\\1", unlist(regmatches(u, gregexpr(p, u))))   # plain patterns: older PCRE versions refuse look-behind of varying length
+  id <- unique(c(grab('<(input|select|textarea) id="[^"]+"'), grab('<select class="shiny-input-select" id="[^"]+"'), grab('<div id="[^"]+" class="form-group shiny-input-(radio|checkbox)group')))
   k <- unlist(lapply(hp, `[[`, "i")); suf <- sub("^\\*", "", k[startsWith(k, "*")]); miss <- id[!id %in% k & !vapply(id, function(z) any(endsWith(z, suf)), NA)]; miss <- setdiff(miss, "dex-search"); if (length(miss)) cat("not explained:", miss, "\n"); length(id) > 300 && !length(miss) })
 
 # runApp() would otherwise source R/*.R alphabetically before app.R, and
