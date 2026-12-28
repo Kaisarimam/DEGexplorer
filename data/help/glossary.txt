@@ -85,7 +85,7 @@ t: Organism
 
 @counts | Raw counts | Data
 s: The number of reads assigned to each gene in each sample, without any normalisation. The statistical methods need these.
-d: An aligner or quantifier (STAR with featureCounts, Salmon, RSEM) reports how many reads belong to each gene. DESeq2, edgeR and limma-voom model these counts directly and correct for sequencing depth themselves.
+d: A counting program (featureCounts, HTSeq, STAR, Salmon, kallisto, RSEM, StringTie) reports how many reads belong to each gene. Upload one table, or the files of all samples at once. DESeq2, edgeR and limma-voom model these counts directly and correct for sequencing depth themselves.
 e: A gene has 500 reads in a sample with 20 million reads, and 1,000 reads in a sample with 40 million. Expression is the same.
 w: Do not upload TPM, FPKM or log values as counts. Estimated counts with decimals from Salmon or RSEM are fine.
 r: conesa2016 soneson2015
@@ -1021,18 +1021,39 @@ w: Loading the example replaces the data you have loaded.
 i: example_choice a_example
 
 @resultstable | Table of results | Data
-s: One row per gene with its fold change, p-value and adjusted p-value, from DESeq2, edgeR, limma or any other program.
+s: One row per gene with its fold change, p-value and adjusted p-value, from any program: DESeq2, edgeR, limma, EBSeq, NOISeq, sleuth, Cuffdiff, PyDESeq2, Galaxy, CLC, Partek, a pipeline and others.
 d: The app finds the columns by their names (for example log2FoldChange, logFC, padj, FDR, adj.P.Val). Click a header to sort, and use the search box to find a gene.
-e: Upload the file *.deseq2.results.tsv of the nf-core/differentialabundance pipeline as it is.
-w: Upload all tested genes, not only the significant ones. Volcano plots, GSEA and the background for ORA need the whole table.
+e: In R, write.csv(as.data.frame(results(dds)), "results.csv") for DESeq2 or write.csv(topTags(fit, n = Inf)$table, "results.csv") for edgeR gives a file you can upload as it is.
+w: Upload all tested genes, not only the significant ones. Volcano plots, GSEA and the background for ORA need the whole table. Check the direction with a gene you know: NOISeq and ROTS can report control over treated.
 r: love2014 timmons2015
 i: up_de ge_scope
 t: 1. Differential expression results; 4. Results; Significant genes; All genes
 
+@fileformat | Which file to upload | Data
+s: Choose your program to see which of its files to upload, how to export it, and what to check first.
+d: Every program names its files and columns in its own way. The list covers programs for differential expression, counting programs, pipelines and public databases, with export code and an example of each file.
+e: For edgeR it shows write.csv(topTags(fit, n = Inf)$table, "edgeR_results.csv") and the first lines of such a file.
+w: A program that is not in the list works too, if its table has a gene id, a fold change and a p-value.
+i: up_fmt up_cfmt a_fmt
+
+@direction | Direction and scale of the fold change | Data
+s: The app needs log2 fold changes that are positive when the gene is higher in the treated group.
+d: Programs differ. Most report the first group over the second. NOISeq and ROTS can report the control over the treated group. Some give a ratio or a natural logarithm. The app converts what it recognises, and you can set the scale or reverse the direction here.
+e: A gene that doubles has a ratio of 2, a log2 fold change of 1 and a natural logarithm of 0.69.
+w: Look at a gene whose change you know. If it goes the wrong way, reverse the direction.
+i: map_scale map_reverse map_comparison
+
+@strandcolumn | Count column of STAR files | Data
+s: STAR counts every gene three times: ignoring the strand, for forward and for reverse libraries.
+d: Only one column fits your library. The app compares the forward and the reverse column over all samples. If one holds more than 80% of the reads, it takes that one, otherwise the unstranded column.
+e: Most Illumina stranded kits (dUTP) give reverse libraries, where the forward column is almost empty.
+w: Use the same column for all samples of an experiment.
+i: up_strand a_strand
+
 @normmatrix | Pre-normalised matrix | Data
 s: Optional: an expression matrix that is already normalised, used for PCA, heatmaps and gene plots.
 d: Genes in rows, samples in columns, values such as VST or log2-CPM. Without it, the app calculates the values from the raw counts.
-e: The file all.vst.tsv from nf-core/differentialabundance.
+e: In R, write.csv(assay(vst(dds)), "vst.csv") for DESeq2, or write.csv(cpm(y, log = TRUE), "logcpm.csv") for edgeR.
 w: It cannot be used for the differential test, which needs raw counts.
 r: love2014 law2014
 i: up_norm
@@ -1186,7 +1207,7 @@ i: g_n_pubs g_max_live
 
 @runreport | Comparisons of the analysis | Differential expression
 s: The list of comparisons that will be tested. You can add pairs, custom contrasts or a CSV file with many comparisons.
-d: All comparisons use one model fitted to all samples. The CSV file has the columns id, variable, reference and target, as in nf-core/differentialabundance.
+d: All comparisons use one model fitted to all samples. The CSV file has the columns id, variable, reference and target.
 e: id, variable, reference, target: drugA_vs_ctrl, treatment, ctrl, drugA.
 w: Each comparison is corrected for multiple testing on its own. Many comparisons bring more false positives in total.
 r: law2020

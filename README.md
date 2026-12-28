@@ -10,7 +10,7 @@ DEGexplorer is an R Shiny app for RNA-seq differential expression analysis. You 
 
 ## What it does
 
-You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. Besides comparing two groups, you can test whether an effect differs between groups (an interaction) and follow expression over a time course. Custom contrasts such as `(drugA + drugB)/2 - control` answer questions that involve more than two groups. You can also skip that step and load results from elsewhere: nf-core/differentialabundance output, edgeR tables, or any table with a fold change and a p-value.
+You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. Besides comparing two groups, you can test whether an effect differs between groups (an interaction) and follow expression over a time course. Custom contrasts such as `(drugA + drugB)/2 - control` answer questions that involve more than two groups. You can also skip that step and load results from any other program: DESeq2, edgeR, limma, EBSeq, NOISeq, sleuth, Cuffdiff, PyDESeq2, Galaxy, GEO2R, CLC, Partek, a pipeline, or any table with a fold change and a p-value. The [user guide](docs/user-guide.md#results-tables) says which file to take from each program and how to export it.
 
 Either way, you can then:
 
@@ -22,7 +22,7 @@ Either way, you can then:
 - compare the enrichment of several comparisons side by side, and draw a STRING protein network
 - build a report on your genes of interest, with database links and recent papers
 
-You can start from a count table or from the output folders of Salmon, kallisto or RSEM, which the app adds up to gene counts. With transcript-level counts, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
+You can start from the count table of any program or pipeline (featureCounts, HTSeq, STAR, RSEM, StringTie, tximport, GEO, TCGA, GTEx [and others](docs/user-guide.md#count-tables)), from one count file per sample, or from the output folders of Salmon, kallisto or RSEM, which the app adds up to gene counts. With transcript-level counts, DEGexplorer can also test each transcript for a change in expression (DTE), or test whether a gene has switched which transcripts it uses (DTU). It lists the genes where one transcript takes over from another.
 
 <img src="man/figures/timecourse_profiles.png" width="54%" alt="Expression of three genes over a time course in control and treated samples"> <img src="man/figures/clusters_profiles.png" width="44%" alt="Genes grouped into clusters by their expression profile over time">
 

@@ -94,7 +94,7 @@ app_server <- function(input, output, session) {
       de  = "data/example_limma_results_filtered.tsv.gz",
       ann = "data/example_limma_results.tsv.gz",
       uni = "data/example_limma_results_plain.tsv.gz",
-      lab = "bundled example: stim vs mock (limma, results_filtered.tsv)")
+      lab = "bundled example: stim vs mock (limma, significant genes only)")
   )
 
   load_example <- function(which = "deseq2") {
@@ -110,7 +110,7 @@ app_server <- function(input, output, session) {
     uni <- if (!is.null(spec$uni)) {
       u <- read_table_auto(app_file(spec$uni))
       um <- detect_de_columns(u)
-      if (is.na(um$gene_id)) NULL else unique(as.character(u[[um$gene_id]]))
+      if (is.na(um$gene_id)) NULL else unique(.id_text(u[[um$gene_id]]))
     } else NULL
 
     cnt  <- read_matrix_auto(app_file("data/example_rsem_gene_counts.tsv.gz"))
@@ -176,7 +176,7 @@ app_server <- function(input, output, session) {
     reset_enrichment()
   }, ignoreInit = TRUE)
 
-  # column-mapping UI appears once a DE file is uploaded
+  # column-mapping UI appears once a results file is uploaded
   uploaded_de_raw <- reactive({
     req(input$up_de)
     tryCatch(read_table_auto(input$up_de$datapath), error = function(e) e)
@@ -190,11 +190,13 @@ app_server <- function(input, output, session) {
     }
     det  <- detect_de_columns(draw)
     info <- describe_de_table(draw, input$up_de$name)
-    cols <- c("(auto)", colnames(draw))
+    named <- .name_headerless(draw)
+    cols <- c("(auto)", colnames(named)); cmp <- de_comparisons(draw)
     tagList(
       div(class = "note-ok",
           sprintf("Detected format: %s \u2014 %s rows, %d columns.",
                   info$label, format(nrow(draw), big.mark = ","), ncol(draw))),
+      if (!is.null(cmp)) selectInput("map_comparison", sprintf("Comparison (the file holds %d)", length(cmp$labels)), cmp$labels),
       if (length(info$notes))
         div(class = "note-warn", lapply(info$notes, function(n) div(style = "margin:2px 0", n))),
       tags$details(
@@ -202,10 +204,31 @@ app_server <- function(input, output, session) {
         div(class = "ctl-block",
           lapply(names(DE_SYNONYMS), function(f) {
             selectInput(paste0("map_", f), f, choices = cols,
-                        selected = if (is.na(det[[f]])) "(auto)" else det[[f]])
-          })))
+                        selected = if (is.na(det[[f]]) || !is.null(cmp)) "(auto)" else det[[f]])
+          }),
+          selectInput("map_scale", "Scale of the fold change", c("Found from the column" = "auto", "log2" = "log2", "Ratio (2 = twice as high)" = "linear",
+                                                                 "Natural logarithm" = "ln", "log10" = "log10")),
+          checkboxInput("map_reverse", "Reverse the direction (the table reports control over treated)", FALSE))),
+      tags$details(open = NA, tags$summary(tags$strong("How the app reads this file")), div(class = "ctl-block", tableOutput("de_preview"), uiOutput("de_preview_notes")))
     )
   })
+
+  # The first rows after conversion, so that a wrong column or direction is seen before loading.
+  de_as_read <- reactive({
+    draw <- uploaded_de_raw(); if (inherits(draw, "error")) return(draw)
+    tryCatch(standardise_de_table(draw, de_overrides(), input$map_scale %||% "auto", isTRUE(input$map_reverse), input$map_comparison), error = function(e) e)
+  })
+  output$de_preview <- renderTable({
+    r <- de_as_read(); if (inherits(r, "error")) return(NULL)
+    d <- utils::head(r$data[order(r$data$pvalue), ], 4)
+    data.frame(gene = d$display_gene, log2FC = sprintf("%.2f", d$log2FoldChange), p = format(signif(d$pvalue, 2)), adj.p = format(signif(d$padj, 2)), mean = format(signif(d$baseMean, 3)))
+  }, striped = TRUE, spacing = "xs", width = "100%")
+  output$de_preview_notes <- renderUI({
+    r <- de_as_read()
+    if (inherits(r, "error")) div(class = "note-err", style = "white-space:pre-line", conditionMessage(r)) else
+      helpText(paste(c("The four genes with the smallest p-values. Check that a gene you know changes in the right direction.", r$notes), collapse = " "))
+  })
+  de_overrides <- function() stats::setNames(lapply(names(DE_SYNONYMS), function(f) input[[paste0("map_", f)]]), names(DE_SYNONYMS))
 
   output$companion_note <- renderUI({
     bits <- list()
@@ -236,17 +259,27 @@ app_server <- function(input, output, session) {
     tagList(bits)
   })
 
+  uploaded_counts <- reactive({
+    f <- input$up_counts; req(f)
+    tryCatch(read_count_files(f$datapath, f$name, input$up_strand %||% "auto"), error = function(e) e)
+  })
+  format_help_server(input, output, "up_fmt"); format_help_server(input, output, "up_cfmt")
+  output$dl_example_files <- downloadHandler(function() "DEGexplorer_example_files.zip", function(file) {
+    zip_directory(app_file("data", "example_files"), file)
+  })
+
   # sample subsetting: crucial when a matrix holds several studies
   output$sample_subset_ui <- renderUI({
-    cols <- NULL
-    if (!is.null(input$up_counts)) {
-      cols <- tryCatch(colnames(read_matrix_auto(input$up_counts$datapath)$matrix),
-                       error = function(e) NULL)
-    }
-    if (is.null(cols)) return(NULL)
+    if (is.null(input$up_counts)) return(NULL)
+    r <- uploaded_counts()
+    if (inherits(r, "error")) return(div(class = "note-err", strong("Could not read the counts: "), conditionMessage(r)))
+    cols <- colnames(r$matrix); look <- count_matrix_warning(r$matrix)
     tagList(
-      div(class = "note-warn",
-          sprintf("The count matrix has %d sample columns. Tick only the samples belonging to this comparison.", length(cols))),
+      div(class = "note-ok", sprintf("Counts: %s genes \u00d7 %d samples.", format(nrow(r$matrix), big.mark = ","), length(cols)), paste(r$notes, collapse = " ")),
+      if (!is.null(look)) div(class = "note-warn", look),
+      if (!is.null(r$strand_sums) || any(grepl("count column", r$notes)))
+        selectInput("up_strand", "Count column of the STAR files", STRAND_CHOICES, selected = isolate(input$up_strand) %||% "auto"),
+      helpText("Tick only the samples that belong to this comparison."),
       checkboxGroupInput("sample_subset", "Samples to keep", choices = cols, selected = cols)
     )
   })
@@ -256,9 +289,7 @@ app_server <- function(input, output, session) {
       if (is.null(input$up_de)) stop("A differential-expression results file is required.")
       draw <- read_table_auto(input$up_de$datapath)
       info <- describe_de_table(draw, input$up_de$name)
-      ov <- list()
-      for (f in names(DE_SYNONYMS)) ov[[f]] <- input[[paste0("map_", f)]]
-      std <- standardise_de_table(draw, ov)
+      std <- standardise_de_table(draw, de_overrides(), input$map_scale %||% "auto", isTRUE(input$map_reverse), input$map_comparison)
 
       # optional companion files (gene annotation, unfiltered results)
       gene_ann <- if (!is.null(input$up_annot))
@@ -272,25 +303,28 @@ app_server <- function(input, output, session) {
         um <- detect_de_columns(u)
         if (is.na(um$gene_id)) stop("No gene id column found in the unfiltered results file.")
         if (!is.na(um$padj) && any(!is.na(suppressWarnings(as.numeric(u[[um$padj]]))))) u <- u[!is.na(suppressWarnings(as.numeric(u[[um$padj]]))), , drop = FALSE]
-        universe_ids <- unique(as.character(u[[um$gene_id]]))
+        universe_ids <- unique(.id_text(u[[um$gene_id]]))
         universe_ids <- universe_ids[!is.na(universe_ids) & universe_ids != ""]
       }
 
-      cnt <- ann <- len <- nrm <- NULL
+      cnt <- ann <- len <- nrm <- NULL; len_note <- NULL
       if (!is.null(input$up_counts)) {
-        r <- read_matrix_auto(input$up_counts$datapath); cnt <- r$matrix; ann <- r$annotation
+        r <- uploaded_counts(); if (inherits(r, "error")) stop("Counts: ", conditionMessage(r))
+        cnt <- r$matrix; ann <- r$annotation
+        if (is.null(input$up_lengths) && !is.null(r$lengths)) { len <- r$lengths; len_note <- "gene lengths from the count files" }
       }
-      if (!is.null(input$up_lengths)) len <- read_matrix_auto(input$up_lengths$datapath)$matrix
-      if (!is.null(input$up_norm))    nrm <- read_matrix_auto(input$up_norm$datapath)$matrix
+      if (!is.null(input$up_lengths)) len <- read_matrix_auto(input$up_lengths$datapath, what = "lengths")$matrix
+      if (!is.null(input$up_norm)) {
+        r <- read_matrix_auto(input$up_norm$datapath, what = "values"); nrm <- r$matrix; if (is.null(ann)) ann <- r$annotation
+      }
 
       keep <- input$sample_subset
       if (!is.null(cnt) && !is.null(keep) && length(keep)) {
         cnt <- cnt[, intersect(colnames(cnt), keep), drop = FALSE]
-        if (!is.null(len)) len <- len[, intersect(colnames(len), keep), drop = FALSE]
+        if (is.matrix(len) && ncol(len) > 1) len <- len[, intersect(colnames(len), keep), drop = FALSE]
         if (!is.null(nrm)) nrm <- nrm[, intersect(colnames(nrm), keep), drop = FALSE]
       }
       # No lengths file: take gene lengths from a GTF, uploaded or downloaded.
-      len_note <- NULL
       if (is.null(len) && !is.null(cnt)) {
         gl <- if (!is.null(input$up_annot) && is_gtf_file(input$up_annot$datapath, input$up_annot$name)) {
           len_note <- paste("gene lengths from", input$up_annot$name)
@@ -1611,7 +1645,7 @@ app_server <- function(input, output, session) {
 
   # Load the bundled example at start-up so the app is never empty. Failure is
   # non-fatal: the Data tab then simply invites the user to upload files.
-  tryCatch(load_example(), error = function(e) {
+  tryCatch(isolate(load_example()), error = function(e) {
     rv$messages <- list(type = "warn",
       text = paste("The bundled example could not be loaded:", conditionMessage(e),
                    "-- upload your own files on this tab."))

@@ -74,7 +74,7 @@ spia_sidebar_ui <- function() tagList(
 compare_sidebar_ui <- function() tagList(
   h4("Several comparisons", class = "section"),
   helpText("Runs the same enrichment on every comparison and puts the results side by side."),
-  checkboxGroupInput("cc_cmps", "Comparisons", choices = NULL), fileInput("cc_files", "Add results tables from elsewhere", multiple = TRUE, accept = c(".tsv", ".txt", ".csv", ".gz")),
+  checkboxGroupInput("cc_cmps", "Comparisons", choices = NULL), fileInput("cc_files", "Add results tables from any tool", multiple = TRUE),
   radioButtons("cc_method", "Method", choices = c("Over-representation (ORA)" = "ora", "GSEA" = "gsea"), inline = TRUE), selectInput("cc_database", "Gene sets", choices = database_choices(), selected = "HALLMARK"),
   conditionalPanel("input.cc_method == 'ora'", checkboxInput("cc_split", "Test up and down separately", TRUE)), conditionalPanel("input.cc_method == 'gsea'", selectInput("cc_rank", "Rank genes by", choices = GSEA_RANKS)),
   set_size_controls("cc"), p_adjust_control("cc"), actionButton("cc_run", "Compare", class = "btn-primary btn-block"), tags$hr(),
@@ -259,7 +259,7 @@ enrichment_tabs_server <- function(input, output, session, rv, de_classified, ge
 
   # ---- several comparisons ----
   extra <- reactive({ fl <- input$cc_files; if (is.null(fl)) return(list()); out <- list()
-    for (i in seq_len(nrow(fl))) { r <- tryCatch(standardise_de_table(read_table_auto(fl$datapath[i]))$data, error = function(e) e); n <- sub("\\.(tsv|csv|txt)(\\.gz)?$", "", fl$name[i], ignore.case = TRUE)
+    for (i in seq_len(nrow(fl))) { r <- tryCatch(standardise_de_table(read_table_auto(fl$datapath[i]))$data, error = function(e) e); n <- sub("\\.(tsv|csv|txt|tab|tabular|xlsx|diff)(\\.gz)?$", "", fl$name[i], ignore.case = TRUE)
       if (inherits(r, "error")) showNotification(sprintf("%s: %s", fl$name[i], conditionMessage(r)), type = "error", duration = 12) else out[[n]] <- r }
     out })
   cc_tables <- reactive({ run <- if (identical(rv$run$level, "dtu")) list() else rv$run_results; if (length(run)) { an <- rv$gene_ann; run <- lapply(run, function(d) { s <- standardise_de_table(d)$data; if (is.null(an)) s else apply_gene_annotation(s, an)$data }) }

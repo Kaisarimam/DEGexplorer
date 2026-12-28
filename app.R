@@ -53,7 +53,7 @@ dex$app_file <- local(function(...) {
 }, envir = dex)
 
 # ---- load modules -----------------------------------------------------------
-for (f in c("hosting.R", "help.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
+for (f in c("hosting.R", "help.R", "utils_io.R", "input_formats.R", "utils_normalise.R", "utils_theme.R", "utils_export.R",
             "plots_de.R", "plots_qc.R", "enrichment.R", "gene_sets.R", "enrichment_tables.R",
             "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "gene_set_methods.R", "gene_set_export.R", "clusters.R", "interactive.R",
             "sheet_editor.R", "organisms.R", "annotation_sources.R", "transcripts.R",

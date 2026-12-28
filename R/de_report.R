@@ -60,9 +60,11 @@ de_contrasts_table <- function(contrasts, covariates = character(0), spec = NULL
 
 #' Read a sample sheet (CSV/TSV) for the editor: returns the sheet and variable types.
 read_design_samplesheet <- function(path, samples) {
-  sep <- if (grepl("\\.(tsv|txt)(\\.gz)?$", path, ignore.case = TRUE)) "\t" else ","
-  df <- utils::read.table(path, sep = sep, header = TRUE, colClasses = "character",
-                          check.names = FALSE, quote = "\"", comment.char = "", na.strings = character(0))
+  df <- if (nzchar(.excel_kind(path))) { x <- read_table_auto(path); x[] <- lapply(x, as.character); x } else {
+    l <- table_layout(path)
+    utils::read.table(path, sep = if (l$delim == " ") "" else l$delim, header = TRUE, colClasses = "character", skip = max(l$skip - 1L, 0L),
+                      check.names = FALSE, quote = "\"", comment.char = "", na.strings = character(0))
+  }
   colnames(df) <- trimws(colnames(df))
   id_col <- intersect(c("sample", "Sample", "sample_id", "id", "ID"), colnames(df))[1]
   if (is.na(id_col)) id_col <- colnames(df)[1]
@@ -507,7 +509,8 @@ de_reproduce_script <- function(res) {
         else sprintf("  eb <- EBTest(Data = sub, Conditions = cond, sizeFactors = sf, maxround = %d)", as.integer(o$ebseq_maxround)),
         "  pp <- GetPPMat(eb); fc <- PostFC(eb); g <- rownames(sub)",
         "  mi <- match(g, rownames(pp))   # EBSeq drops genes it cannot test in these two groups",
-        "  lfc <- log2(as.numeric(fc$PostFC[match(g, names(fc$PostFC))]))",
+        "  post <- setNames(as.vector(fc$PostFC), names(fc$RealFC))   # same genes, same order",
+        "  lfc <- log2(as.numeric(post[match(g, names(post))]))",
         "  real <- log2(as.numeric(fc$RealFC[match(g, names(fc$RealFC))]))",
         "  lfc[!is.finite(lfc)] <- real[!is.finite(lfc)]",
         "  ppee <- as.numeric(pp[mi, \"PPEE\"])",
