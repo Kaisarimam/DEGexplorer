@@ -203,7 +203,7 @@ normalise_counts <- function(counts, lengths = NULL, method = "cpm", prior = 1) 
   method <- match.arg(method, unname(NORM_METHODS))
   if (method %in% LENGTH_DEPENDENT && is.null(lengths)) {
     stop("A gene-length matrix is required for ", toupper(sub("^log", "", method)),
-         ". Upload the gene-lengths file (e.g. rsem.merged.gene_lengths.tsv) on the Data tab.")
+         ". Upload a table of gene lengths or a GTF on the Data tab.")
   }
   base <- switch(method,
     raw       = .clean_counts(counts),

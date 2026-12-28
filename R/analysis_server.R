@@ -20,7 +20,8 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     tx_gtf = NULL, gtf_path = NULL,  # transcripts of a GTF (parsed on demand)
     overdisp = NULL, quant_note = NULL, ngvec = NULL,
     # Salmon / kallisto / RSEM output as read, so that it can be used for genes and for transcripts
-    quant = NULL, quant_as = "", quant_genes = NULL, include = NULL
+    quant = NULL, quant_as = "", quant_genes = NULL, include = NULL,
+    count_notes = NULL, strand_used = "auto", strands = NULL                # what was changed in the count files; STAR / GDC files with three count columns
   )
   level <- reactive(input$a_level %||% "gene")
   tx_level <- reactive(level() %in% c("transcript", "dtu"))
@@ -62,26 +63,38 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     av$counts <- m; av$counts_ann <- ann; av$source <- label
     av$len_file <- NULL   # a lengths file belongs to its own matrix; a GTF still applies
     av$overdisp <- NULL; av$quant_note <- NULL; av$ngvec <- NULL; av$tx_counts <- NULL
-    av$quant_genes <- NULL; av$include <- NULL
+    av$quant_genes <- NULL; av$include <- NULL; av$count_notes <- NULL; av$strands <- NULL
     if (keep && identical(av$sheet$sample, colnames(m))) { av$include <- isolate(input$a_include); return(invisible()) }
     av$quant <- NULL; av$quant_as <- ""
     av$sheet <- design_scaffold(colnames(m)); av$types <- list()
     av$contrasts <- empty_contrasts(); av$model_contrasts <- list(); av$result <- NULL; av$explored <- NULL
   }
 
-  load_counts <- function(path, label, gene_level = FALSE) {
-    r <- read_matrix_auto(path)
-    is_tx <- !gene_level && (tx_level() || looks_like_transcripts(rownames(r$matrix)) || is_transcript_table(path))
+  #' @param paths one count matrix, or one file per sample of the same program
+  load_counts <- function(paths, label, gene_level = FALSE, names = basename(paths), strand = "auto", keep = FALSE) {
+    tool <- if (gene_level) NA else quant_file_tool(paths, names)
+    if (!is.na(tool)) {                               # quant.sf, abundance.tsv or *.isoforms.results sent as single files
+      root <- quant_files_to_dir(paths, names, tool); on.exit(unlink(root, recursive = TRUE), add = TRUE)
+      return(use_quant(read_quant_dirs(root)))
+    }
+    r <- read_count_files(paths, names, strand)
+    is_tx <- !gene_level && (tx_level() || looks_like_transcripts(rownames(r$matrix)) || (length(paths) == 1 && is_transcript_table(paths)))
     if (is_tx) {
-      t <- read_transcript_matrix(path)
-      set_counts(t$matrix, label)
+      t <- if (length(paths) == 1 && is.null(r$source)) read_transcript_matrix(paths) else list(matrix = r$matrix, tx2gene = NULL)
+      set_counts(t$matrix, label, keep = keep)
       av$tx_counts <- t$tx2gene
       if (!tx_level()) {
         updateRadioButtons(session, "a_level", selected = "transcript")
         showNotification("This table has one row per transcript, so the analysis was set to Transcript expression (DTE).",
                          type = "message", duration = 8)
       }
-    } else set_counts(r$matrix, label, r$annotation)
+    } else {
+      set_counts(r$matrix, label, r$annotation, keep = keep)
+      if (!is.null(r$lengths)) av$len_file <- r$lengths
+    }
+    av$count_notes <- c(r$notes, count_matrix_warning(av$counts))
+    av$strand_used <- strand
+    av$strands <- if (is.null(r$strand_sums) && !any(grepl("count column", r$notes))) NULL else r$source
   }
 
   # Salmon / kallisto / RSEM folders: counts, effective lengths, overdispersion.
@@ -112,7 +125,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     } else use_quant(q)
   })
 
-  quant_label <- function(q) sprintf("%s quantifications (%d samples)", tools::toTitleCase(q$tool), q$n_samples)
+  quant_label <- function(q) sprintf("%s quantifications (%d samples)", c(salmon = "Salmon", kallisto = "kallisto", rsem = "RSEM")[[q$tool]], q$n_samples)
 
   #' Make the count matrix from the quantifications: transcripts, or their sums per gene.
   #' @param keep keep the design (another analysis level or another map for the same samples)
@@ -200,11 +213,23 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
          overdispersion = av$overdisp, ngvec = av$ngvec)
   }
 
+  format_help_server(input, output, "a_fmt")
   observeEvent(input$a_counts, {
-    r <- tryCatch({ load_counts(input$a_counts$datapath, input$a_counts$name); NULL },
+    f <- input$a_counts
+    r <- tryCatch({ load_counts(f$datapath, if (length(f$name) == 1) f$name else sprintf("%d count files", length(f$name)), names = f$name); NULL },
                   error = function(e) conditionMessage(e))
-    if (!is.null(r)) showNotification(paste("Could not read the count matrix:", r), type = "error", duration = 12)
+    if (!is.null(r)) showNotification(paste("Could not read the counts:", r), type = "error", duration = 20)
   })
+  # STAR and GDC files hold unstranded, forward and reverse counts: the choice can be changed.
+  output$a_strand_ui <- renderUI({
+    if (is.null(av$strands)) return(NULL)
+    selectInput("a_strand", "Count column of the STAR files", STRAND_CHOICES, selected = isolate(input$a_strand) %||% "auto")
+  })
+  observeEvent(input$a_strand, {
+    f <- input$a_counts; if (is.null(f) || is.null(av$strands) || identical(input$a_strand, av$strand_used)) return()
+    r <- tryCatch({ load_counts(f$datapath, av$source, names = f$name, strand = input$a_strand, keep = TRUE); NULL }, error = function(e) conditionMessage(e))
+    if (!is.null(r)) showNotification(r, type = "error", duration = 12)
+  }, ignoreInit = TRUE)
 
   observeEvent(input$a_annot, {
     a <- tryCatch(read_gene_annotation(input$a_annot$datapath, input$a_annot$name),
@@ -224,7 +249,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
   })
 
   observeEvent(input$a_lengths, {
-    m <- tryCatch(read_matrix_auto(input$a_lengths$datapath)$matrix, error = function(e) e)
+    m <- tryCatch(read_matrix_auto(input$a_lengths$datapath, what = "lengths")$matrix, error = function(e) e)
     if (inherits(m, "error") || is.null(m)) {
       showNotification(paste("Could not read the gene lengths:",
                              if (inherits(m, "error")) conditionMessage(m) else "no numeric columns"),
@@ -329,15 +354,17 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
         else sub("\\.$", "", av$quant_note %||% "no quantification resamples (read the Salmon / kallisto folders to add them)"))))
     }
     ann <- gene_annotation()
-    len <- if (!is.null(av$len_file)) (if (identical(av$quant_as, "gene")) "average transcript lengths per sample for the offsets" else "gene lengths from the uploaded file") else
+    len <- if (!is.null(av$len_file)) (if (identical(av$quant_as, "gene")) "average transcript lengths per sample for the offsets" else if (is.null(input$a_lengths)) "gene lengths from the count files" else "gene lengths from the uploaded file") else
            if (!is.null(av$len_gtf)) paste("gene lengths:", av$len_label) else
            "no gene lengths (TPM / FPKM unavailable; add a GTF or a lengths file)"
-    div(class = "note-ok", sprintf("%s: %s genes \u00d7 %d samples%s; %s.",
+    look <- count_matrix_warning(av$counts)
+    tagList(div(class = "note-ok", sprintf("%s: %s genes \u00d7 %d samples%s; %s.",
       av$source, format(nrow(av$counts), big.mark = ","), ncol(av$counts),
       if (is.null(ann)) "; no gene symbols yet (add or download a GTF)" else
         sprintf("; gene symbols from %s", if (!is.null(av$annot)) attr(av$annot, "source") %||% "the annotation file"
-                                           else if (identical(av$quant_as, "gene")) "the transcript-to-gene map" else "the matrix's gene_name column"),
-      len))
+                                           else if (identical(av$quant_as, "gene")) "the transcript-to-gene map" else "the count table"),
+      len), if (length(setdiff(av$count_notes, look))) div(style = "margin-top:4px", paste(setdiff(av$count_notes, look), collapse = " "))),
+      if (!is.null(look)) div(class = "note-warn", look))
   })
 
   output$a_tx_sop <- renderUI({
@@ -1024,7 +1051,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     rv$de <- fill$data; rv$de_raw <- df
     rv$de_notes <- c(std$notes, res$notes)
     rv$de_pipeline <- sprintf("%s (run in DEGexplorer)", res$engine_label %||% res$engine)
-    rv$de_info <- list(pipeline = res$engine, flavour = "results", nfcore = FALSE,
+    rv$de_info <- list(pipeline = res$engine, flavour = "all genes",
                        annotated = !is.null(ann), filtered = FALSE,
                        label = rv$de_pipeline, notes = character(0))
     rv$gene_ann <- ann

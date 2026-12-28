@@ -1,3 +1,39 @@
+# DEGexplorer 1.3.0
+
+Not released yet.
+
+## Files of any program
+- Results tables of DESeq2, edgeR, limma, dream, EBSeq, NOISeq, ROTS, TCC, DEGseq, SAMseq,
+  ballgown, sleuth, DEXSeq, Cuffdiff, PyDESeq2, scanpy, Seurat, Galaxy, GEO2R, CLC, Partek and
+  Illumina programs load without editing. Each was tested with a file from the program or, where
+  that was not possible, with its published layout.
+- Count tables of featureCounts, HTSeq, STAR, RSEM, StringTie, Salmon, DRAGEN, bambu, IsoQuant
+  and tximport, and of GEO, GDC (TCGA) and GTEx, load without editing. Position columns,
+  comment lines and summary rows are left out, and BAM file names become sample names.
+- One file per sample: select them all, and the app joins them. For STAR it finds the column
+  that fits the strandedness of the library.
+- Excel files (.xlsx), files with a decimal comma, files separated by spaces, and tables without
+  a header.
+- Ratios, signed fold changes and natural logarithms are converted to log2.
+- New under Column mapping: reverse the direction, set the scale, choose a comparison when a
+  file holds several. A preview shows how the app reads the file.
+- The app warns when values uploaded as counts look like TPM, CPM or log values, and when Excel
+  has turned gene names into dates.
+- "Which file does my program write?" on the Data and Analysis tabs, with export code and an
+  example for each program. The user guide has the same list.
+- Example files of every program, as a zip on the Data tab.
+
+## Corrections
+- A results table or count matrix written by R with row names was read wrongly or not at all.
+  Tables from `write.csv()` stopped with an error or, for count matrices, lost the first sample.
+  In tables from `write.table()` without `col.names = NA`, every column was read under the name
+  of its neighbour, without a warning. If you loaded such a file in an earlier version, load it again.
+- featureCounts output could not be read, and HTSeq files lost their first gene.
+- EBSeq: with EBSeq 2 the app reported the raw fold change (RealFC) and not the posterior one
+  (PostFC). They differ mainly for genes with low counts. The probabilities were right. On the
+  bundled example, one of about 400 significant genes changes.
+- A message at the start said that the bundled example could not be loaded, although it was.
+
 # DEGexplorer 1.2.1
 
 ## Reading files
