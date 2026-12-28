@@ -969,7 +969,8 @@ de_result_counts <- function(df, padj_cutoff = 0.05, lfc_cutoff = 1) {
     # so index by name and leave NA for the rest.
     mi <- match(g, rownames(pp))
     ppde_g <- as.numeric(pp[mi, "PPDE"]); ppee_g <- as.numeric(pp[mi, "PPEE"])
-    lfc <- log2(as.numeric(fc$PostFC[match(g, names(fc$PostFC))]))
+    post <- stats::setNames(as.vector(fc$PostFC), names(fc$PostFC) %||% names(fc$RealFC))   # EBSeq 2 gives PostFC without names
+    lfc <- log2(as.numeric(post[match(g, names(post))]))
     real <- log2(as.numeric(fc$RealFC[match(g, names(fc$RealFC))]))
     lfc[!is.finite(lfc)] <- real[!is.finite(lfc)]
     if (anyNA(mi)) drop_notes <- c(drop_notes, sprintf(

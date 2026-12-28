@@ -54,53 +54,414 @@ The **Help** tab lists all of them with a search box. The texts are in `data/hel
 
 ## Loading your data
 
+DEGexplorer works with the output of any RNA-seq program or pipeline. You need one of two files:
+
+- a results table, if the differential expression analysis is done already. Load it on the **Data** tab.
+- a count table, if you want the app to run the analysis. Load it on the **Analysis** tab. The Data tab takes one too, next to your results, for the PCA, heatmaps and gene plots.
+
+The next sections say which file each program writes, how to export it, and what to check first. The app has the same list: open *Which file does my program write?* under the upload field and choose your program. **Example files of every tool** on the Data tab downloads a small file from each one, so you can compare yours with it.
+
 ### Files the app can use
 
 On the Data tab, only the first file is required. The others switch on more features.
 
-| File | What it's for | nf-core example |
+| File | What it's for | Examples |
 |---|---|---|
-| Differential expression results | everything | `*.deseq2.results.tsv`, `*.limma.results.tsv` |
-| Raw or expected counts, genes × samples | scatter, PCA, all-genes heatmap, gene explorer, normalised matrices | `rsem.merged.gene_counts.tsv` |
-| Gene lengths, genes × samples or one column | TPM and FPKM | `rsem.merged.gene_lengths.tsv` |
-| A matrix you have already normalised | using your own VST or rlog values | `all.vst.tsv` |
-| Sample sheet (CSV or TSV) | grouping the samples in every plot | `sample,condition,donor` |
-| Gene annotation | adding gene symbols when the results have none | `*.gtf.gz`, `*.limma.annotated.tsv` |
-| Unfiltered results | the enrichment background, when your results table is already filtered | `*.limma.results.tsv` |
+| Differential expression results | everything | the table of DESeq2, edgeR, limma, EBSeq, NOISeq, sleuth, PyDESeq2, Cuffdiff, Galaxy, GEO2R, CLC, Partek or a pipeline ([all programs](#results-tables)) |
+| Raw or expected counts, genes × samples | scatter, PCA, all-genes heatmap, gene explorer, normalised matrices | `counts.txt` of featureCounts, HTSeq or STAR files, RSEM, `gene_count_matrix.csv` of StringTie, tximport, a pipeline, GEO, TCGA ([all programs](#count-tables)) |
+| Gene lengths, genes × samples or one column | TPM and FPKM | `txi$length` of tximport, a table of gene ids and lengths; featureCounts and RSEM files already have them |
+| A matrix you have already normalised | using your own values | VST or rlog of DESeq2, log2-CPM of edgeR or limma |
+| Sample sheet | grouping the samples in every plot | a table with `sample,condition,donor` |
+| Gene annotation | adding gene symbols when the results have none | the GTF or GFF3 of your alignment, a BioMart export, a table of ids and symbols |
+| Unfiltered results | the enrichment background, when your results table is already filtered | the same table with every tested gene |
 
-Uploads can be up to 2 GB. Gzipped files work and load much faster.
+These formats are read, also when they are gzipped (`.gz`):
 
-### Column names
+- text with tabs, commas, semicolons or spaces between the columns: `.txt`, `.tsv`, `.csv`, `.tab`, `.tabular`, `.diff`, `.out`, `.results`, `.sf`, `.gct`
+- Excel `.xlsx`. The first sheet with a table is read, and a title above the table is skipped. Save an old `.xls` file as `.xlsx` first.
 
-The app recognises the usual column names, so DESeq2, limma and edgeR tables load without editing. It ignores capitals, dots and underscores: `adj.P.Val`, `adj_p_val` and `AdjPVal` are all read as the same column.
+R's own files (`.rds`, `.RData`), `.h5ad`, `.loom`, BAM and PDF files can't be loaded. Export the table from them first. Uploads can be up to 2 GB.
 
-| Column | Names it recognises |
-|---|---|
-| gene id | `gene_id`, `GeneID`, `ensembl`, `id`, `row`, or any column of `ENSG…` accessions |
-| fold change | `log2FoldChange`, `logFC`, `log2FC`, `lfc`, `coefficient` |
-| mean expression | `baseMean`, `AveExpr`, `logCPM`, `meanExpression` |
-| p-value | `pvalue`, `P.Value`, `PValue`, `pval` |
-| adjusted p-value | `padj`, `adj.P.Val`, `FDR`, `qvalue` |
-| gene symbol | `gene_name`, `symbol`, `SYMBOL`, `hgnc_symbol` |
+### Results tables
 
-If it picks the wrong one, open **Column mapping** and choose the columns yourself. Other columns, such as limma's `t` and `B` or DESeq2's `lfcSE` and `stat`, are kept and appear in the tables you export.
+#### What the table needs
 
-The app makes two changes to the numbers when it has to, and shows a note each time:
+One row per gene, and at least three columns: a gene id, a fold change and a p-value. The app finds the columns by their names. Capitals, dots, spaces, brackets and underscores don't matter: `adj.P.Val`, `adj_p_val` and `AdjPVal` are the same name.
 
-- `AveExpr` from limma and `logCPM` from edgeR are on a log scale. They are converted back to a linear scale for the MA plot.
-- If there is no adjusted p-value column, the app calculates Benjamini-Hochberg adjusted p-values from the raw ones.
-
-### nf-core/differentialabundance output
-
-For each contrast and method, the pipeline writes three versions of the results. All of them load. The table shows the limma names; the DESeq2 files follow the same pattern.
-
-| File | What it contains | What to do |
+| Column | Needed? | Names it recognises |
 |---|---|---|
-| `*.limma.annotated.tsv` | every gene, with annotation and symbols | Use this one if you have it. Nothing else is needed. |
-| `*.limma.results.tsv` | every gene, statistics only | Add the annotated file or a GTF to get gene symbols. |
-| `*.limma.results_filtered.tsv` | only the genes that passed the pipeline's cutoff | Add `*.limma.results.tsv` as **Unfiltered results**, so that enrichment has a proper background. |
+| gene id | yes | `gene_id`, `GeneID`, `ensembl`, `id`, `row`, `feature`, `gene`, the row names of an R table, or any column of `ENSG…` accessions |
+| fold change | yes | log2: `log2FoldChange`, `logFC`, `log2FC`, `avg_log2FC`, `log2(fold_change)`, `Log2(Ratio)`, `lfc`, `m.value`. Plain ratio: `Fold change`, `fc`, `ratio`, `PostFC` |
+| p-value | yes, this or the next | `pvalue`, `P.Value`, `PValue`, `pval`, `p_val`, `P-value` |
+| adjusted p-value | better with | `padj`, `adj.P.Val`, `FDR`, `qvalue`, `qval`, `p_val_adj`, `FDR p-value`, `FDR step up` |
+| mean expression | for the MA plot | `baseMean`, `AveExpr`, `logCPM`, `a.value`, `Max group mean` |
+| gene symbol | better with | `gene_name`, `symbol`, `hgnc_symbol`, `external_gene_name`, `Gene.symbol` |
 
-The background matters. Without it, a filtered table would be compared with itself, and the enrichment result would mean nothing. The app warns you if you try.
+If the app picks a wrong column, open **Column mapping** and choose it yourself. Other columns, such as limma's `t` and `B` or DESeq2's `lfcSE` and `stat`, are kept and appear in the tables you export.
+
+#### Before you export
+
+1. Export every tested gene, not only the significant ones. A volcano plot needs the others, and an enrichment test needs them as its background. Some functions give only the top 10 genes unless you ask for all: `topTags(fit, n = Inf)`, `topTable(fit, number = Inf)`.
+2. Keep the gene ids. In R they are usually the row names, so don't write `row.names = FALSE` unless the ids have a column of their own. In Python, keep the index.
+3. Know the direction. The app reads a positive value as higher in the treated group. Most programs give the group you name first over the second; NOISeq and ROTS can give control over treated. Look at a gene you know. If it goes the wrong way, tick **Reverse the direction** under Column mapping.
+4. Know the scale. The app works with log2. Ratios (2, 0.5), signed fold changes (2, -2) and natural logarithms are converted, and a note says so. If the app guesses wrong, set **Scale of the fold change**.
+5. Export the raw p-value and the adjusted one. Don't round them to 0.00, and don't export -log10 values.
+6. Export one comparison per file if you can. When a file holds several, the app asks which one you want.
+7. Prefer Ensembl or Entrez ids to symbols, with the symbols in a second column. Symbols change between releases and are not always unique.
+8. Don't open the file in Excel and save it again. Excel turns gene names such as SEPTIN2 (SEPT2) and MARCHF1 (MARCH1) into dates. The app reports names that look damaged.
+
+A CSV file with a decimal comma (0,05), as Excel writes it in many countries, is read correctly.
+
+After the upload, **How the app reads this file** shows the four genes with the smallest p-values as the app understands them, and lists everything it converted. Check it before you press **Load uploaded files**.
+
+#### Which file from which program
+
+A star (\*) means that the layout was taken from the program's documentation or source code. All others were tested with files that the program itself wrote, on a simulated experiment in which the true fold changes were known.
+<!-- table:de -->
+
+**R and Bioconductor packages**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| DESeq2 | the table from `results()` or `lfcShrink()` | In `contrast`, the group named first is on top, so write the control last. Do not remove rows with `padj` NA: DESeq2 tested these genes but filtered them. A table from `lfcShrink(type = "apeglm", svalue = TRUE)` has s-values, which are used in place of p-values. |
+| edgeR | the table from `topTags()` | Write `n = Inf`. Without it `topTags()` gives only the top 10 genes. Works for `exactTest`, `glmQLFTest`, `glmLRT` and `glmTreat`. With a factor design, the coefficient compares its level with the first level, so make the control the first level. |
+| limma, limma-voom, limma-trend | the table from `topTable()` or `topTreat()` | Write `number = Inf`. Without it `topTable()` gives only the top 10 genes. Name one coefficient or contrast: with several at once limma does an F-test, which has no single fold change. A file from `write.fit()` also loads. |
+| dream (variancePartition) | the table from `topTable()` | As for limma. |
+| EBSeq | `GetPPMat()` together with `PostFC()` | EBSeq gives posterior probabilities. `PPEE` (probability of equal expression) is used as the adjusted p-value: PPEE of at most 0.05 is the same as PPDE of at least 0.95. `PostFC` is a ratio and is converted to log2. `PostFC(EBOut)$Direction` says which group is on top. Files of `rsem-run-ebseq` have the same columns. |
+| NOISeq, NOISeqBIO | the table in `results` | NOISeq divides the first group by the second, in alphabetical order of the names, so "control" against "treated" gives control over treated. Tick **Reverse the direction**. Prefer NOISeqBIO: its `1 - prob` is a false discovery rate. In plain NOISeq, `prob` is not a p-value, and its authors suggest a cutoff of 0.8 (0.2 in the app). |
+| ROTS | fold change, p-value and FDR put in one table | ROTS gives group 1 minus group 2, in the order of the numbers in `groups`. If the control has the lower number, tick **Reverse the direction**. The data given to ROTS must be log2 values. |
+| TCC | the table from `getResult()` | `m.value` is the log2 fold change of group 2 over group 1, and `a.value` the mean log2 expression. |
+| DEGseq | `output_score.txt` in the output folder | Use the file as it is. The normalised fold change (value1 over value2) is taken. DEGseq is made for data without replicates or with technical replicates, so its p-values are too small for biological replicates. |
+| SAMseq (samr) | the up- and down-regulated genes joined | Run `SAMseq(..., fdr.output = 1)` to get all genes. SAMseq has no p-values, so the FDR is used for both. |
+| baySeq \* | `topCounts()` with a fold change added by you | baySeq gives no fold change, and the app cannot draw a volcano plot without one. Choose the `FDR.DE` column as padj under Column mapping. `treated` and `control` are the names of your sample columns; use normalised counts. |
+| ballgown | the table from `stattest()` | Write `getFC = TRUE`, or there is no fold change. `fc` is a ratio and is converted to log2. In our test with 3 + 3 samples, the fold changes were wrong with the default `libadjust = TRUE` (correlation 0.30 with the ratio of the mean FPKM) and right with `FALSE` (0.99), so compare a few genes with their FPKM. |
+| DESeq (the first version) \* | the table from `nbinomTest()` | The fold change is condition B over condition A. |
+
+**Python packages**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| PyDESeq2 | `results_df` | Keep the index, which holds the gene names: do not write `index=False`. |
+| scanpy | `rank_genes_groups_df()` | Give a `reference` in `rank_genes_groups`, or each group is compared with all other cells. For a comparison of conditions, add up the counts per sample first (pseudobulk) and use a bulk method: cells of one donor are not replicates. For a gene without counts in one group, scanpy reports a fold change of about 27 or -27. |
+
+**Single-cell packages in R**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| Seurat | `FindMarkers()` or `FindAllMarkers()` | `logfc.threshold = 0` and `min.pct = 0` keep all genes. `avg_log2FC` is log2; the older `avg_logFC` (before version 4) is a natural logarithm and is converted. A table of `FindAllMarkers()` holds one comparison per cluster, and you choose the cluster in the app. As for scanpy, pseudobulk is better for comparing conditions. |
+
+**Command line programs**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| Cuffdiff (Cufflinks) | `gene_exp.diff` | Use the file as it is. The fold change is sample_2 over sample_1, so give the control first to `cuffdiff -L control,treated`. With three or more groups the file holds every pair, and you choose one in the app. Genes without the status OK count as not tested. |
+| Trinity (`run_DE_analysis.pl`) \* | `*.DESeq2.DE_results`, `*.edgeR.DE_results` or `*.voom.DE_results` | Use the files without `P..._C...` in their name; those hold only significant genes. The fold change is sampleA over sampleB. |
+
+**Web servers and desktop programs**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| Galaxy \* | the results table of the DESeq2, edgeR or limma tool | Download the table of all genes, not a filtered one. The DESeq2 tool can write its table without a header; the app recognises its seven columns. |
+| GEO2R (NCBI) \* | **Download full table** | Do not copy the 250 genes on the screen. The fold change is the first group you defined over the second, so check one known gene. GEO2R gives Entrez ids (RNA-seq) or probe ids (microarrays) and the symbols. |
+| CLC Genomics Workbench \* | the statistical comparison, exported as tab-delimited text or Excel | Export the columns Name, Max group mean, Log2 fold change, P-value and FDR p-value. Without the log2 column, the plain fold change is converted (-2 means down two-fold). |
+| Partek Flow \* | the task report of GSA, ANOVA, DESeq2 or limma, saved with **Download** | Remove the filters first, so that all genes are in the file. Fold change and ratio are plain numbers and are converted to log2. If the report has several comparisons, you choose one in the app. |
+| Illumina BaseSpace, DRAGEN Differential Expression \* | `*.deseq.res.csv` or the DESeq2 results table | The fold change is comparison over control. |
+| iDEP, DEBrowser, Degust, NetworkAnalyst and other web apps \* | the full table of fold changes and p-values | Download the table for all genes. When it holds several comparisons side by side, you choose one in the app. Check the scale of the fold change, because some apps give a plain ratio. |
+| Any other program, or your own table | one row per gene with a gene id, a fold change and a p-value | Any order of columns will do. If a name is not recognised, choose the column under **Column mapping**. |
+
+<!-- end:de -->
+
+#### Pipelines
+<!-- table:de-pipelines -->
+
+**Pipelines that end with a results table**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| nf-core/differentialabundance \* | `*.deseq2.results.tsv`, `*.limma.results.tsv`, `*.dream.results.tsv`, or the same with `annotated` | The `annotated` file also has the gene symbols. `results_filtered` holds only the significant genes: add the `results` file as **Unfiltered results**. |
+| snakemake-workflows/rna-seq-star-deseq2 \* | `results/diffexp/<contrast>.diffexp.tsv` | DESeq2 results with shrunken fold changes (ashr). |
+| Other pipelines (SARTools, RASflow, ARMOR, bcbio, in-house pipelines) \* | the DESeq2, edgeR or limma table of all genes | Look for the complete table. SARTools, for example, writes `*.complete.txt` beside `*.up.txt` and `*.down.txt`. |
+
+<!-- end:de-pipelines -->
+
+#### Transcript results
+<!-- table:de-transcripts -->
+
+**Transcripts and transcript usage**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| sleuth | `sleuth_results()` of the Wald test | Use the Wald test; the likelihood ratio test has no fold change. `b` is a natural logarithm and is converted to log2. Give `target_mapping` with the gene ids, which enrichment needs. |
+| DESeq2, edgeR, limma or Cuffdiff on transcripts \* | the results table with a `gene_id` column; for Cuffdiff `isoform_exp.diff` | The transcript becomes the row and the gene is kept for enrichment. |
+| DEXSeq | `DEXSeqResults` without its list columns | Run `estimateExonFoldChanges()` first, or there is no fold change. The value is a change in **usage** of the transcript or exon, not in expression. |
+| DRIMSeq, satuRn, IsoformSwitchAnalyzeR | not loaded as a results table | These test transcript usage and give proportions or odds, not a fold change. Load the transcript counts and run DRIMSeq, satuRn, DEXSeq or diffSplice in the **Analysis** tab. |
+
+<!-- end:de-transcripts -->
+
+#### Export code
+
+The names `dds`, `qlf`, `fit` and so on stand for the objects of your own analysis, and `"treated"` and `"control"` for your groups.
+<!-- table:de-code -->
+
+```r
+# DESeq2
+res <- results(dds, contrast = c("condition", "treated", "control"))
+write.csv(as.data.frame(res), "DESeq2_results.csv")
+
+# edgeR
+write.csv(topTags(qlf, n = Inf)$table, "edgeR_results.csv")
+
+# limma, limma-voom, limma-trend
+write.csv(topTable(fit, coef = "treated", number = Inf), "limma_results.csv")
+
+# dream (variancePartition)
+write.csv(topTable(fit, coef = "conditiontreated", number = Inf), "dream_results.csv")
+
+# EBSeq
+write.csv(data.frame(GetPPMat(EBOut), PostFC = as.vector(PostFC(EBOut)$PostFC)), "EBSeq_results.csv")
+
+# NOISeq, NOISeqBIO
+write.csv(mynoiseqbio@results[[1]], "NOISeq_results.csv")
+
+# ROTS
+write.csv(data.frame(logfc = res$logfc, pvalue = res$pvalue, FDR = res$FDR), "ROTS_results.csv")
+
+# TCC
+write.csv(getResult(tcc, sort = TRUE), "TCC_results.csv", row.names = FALSE)
+
+# SAMseq (samr)
+tab <- samfit$siggenes.table
+res <- as.data.frame(rbind(tab$genes.up, tab$genes.lo))
+names(res) <- c("gene_id", "gene_name", "score", "foldChange", "q_percent")
+res$FDR <- as.numeric(res$q_percent) / 100
+write.csv(res[c("gene_id", "foldChange", "FDR")], "SAMseq_results.csv", row.names = FALSE)
+
+# baySeq
+tab <- topCounts(CD, group = "DE", number = nrow(CD))
+tab$log2FoldChange <- log2(rowMeans(tab[, treated]) + 1) - log2(rowMeans(tab[, control]) + 1)
+write.csv(tab, "baySeq_results.csv")
+
+# ballgown
+res <- stattest(bg, feature = "gene", covariate = "group", meas = "FPKM", getFC = TRUE, libadjust = FALSE)
+write.csv(res, "ballgown_results.csv", row.names = FALSE)
+
+# DESeq (the first version)
+write.csv(res, "DESeq_results.csv", row.names = FALSE)
+
+# Seurat
+res <- FindMarkers(obj, ident.1 = "treated", ident.2 = "control", logfc.threshold = 0, min.pct = 0)
+write.csv(res, "Seurat_results.csv")
+
+# sleuth
+so <- sleuth_wt(so, "conditiontreated")
+write.csv(sleuth_results(so, "conditiontreated"), "sleuth_results.csv", row.names = FALSE)
+
+# DESeq2, edgeR, limma or Cuffdiff on transcripts
+res <- as.data.frame(results(dds))
+res$transcript_id <- rownames(res)
+res$gene_id <- tx2gene$gene_id[match(rownames(res), tx2gene$transcript_id)]
+write.csv(res, "transcript_results.csv", row.names = FALSE)
+
+# DEXSeq
+res <- as.data.frame(DEXSeqResults(dxd))
+res <- res[, !sapply(res, is.list)]
+write.csv(res, "DEXSeq_results.csv")
+```
+
+```python
+# PyDESeq2
+ds = DeseqStats(dds, contrast=["condition", "treated", "control"])
+ds.summary()
+ds.results_df.to_csv("PyDESeq2_results.csv")
+
+# scanpy
+df = sc.get.rank_genes_groups_df(adata, group="treated")
+df.to_csv("scanpy_results.csv", index=False)
+```
+
+<!-- end:de-code -->
+
+#### What the app changes in a results table
+
+It never changes your file. In its own copy it makes these changes, and shows a note for each:
+
+- `AveExpr` (limma), `logCPM` (edgeR) and similar columns are on a log scale. They are converted to a linear scale for the MA plot.
+- If there is no adjusted p-value, the app calculates Benjamini-Hochberg adjusted p-values from the raw ones. If there is no raw p-value, the adjusted one is used for both.
+- Infinite fold changes (no reads in one group) are set to the largest finite value in the table, so that the gene stays on the plot.
+- If a gene id occurs twice, the row with the smaller p-value is kept.
+
+If your table has only significant genes, add the full table as **Unfiltered results**. Without it, enrichment would compare the list with itself, and the result would mean nothing. The app warns you if you try.
+
+### Count tables
+
+#### What the matrix must look like
+
+Genes in rows, samples in columns, and the gene ids in the first column:
+
+```
+gene_id          gene_name  control_1  control_2  treated_1  treated_2
+ENSG00000075624  ACTB            8123       7650       8460       9012
+ENSG00000111640  GAPDH           5210       4988       5307       5764
+```
+
+- The numbers must be raw counts (reads per gene) or estimated counts (from Salmon, kallisto or RSEM, which have decimals). TPM, FPKM, RPKM, CPM, VST, rlog and log values can't be used for the analysis, because DESeq2, edgeR and limma-voom need to know how many reads a value stands for. The app warns you when the values don't look like counts.
+- Don't filter, round or normalise the counts first. The app does what each method needs.
+- Every sample needs its own column and a name of its own. Use letters, digits and underscores, and start with a letter: `control_1`, not `1-control`.
+- Include all replicates, at least two per group and better three or more. Don't add replicates together, except for sequencing runs of the same library.
+- A `gene_name` column is used for the symbols. Columns with the position, length or biotype of the gene are recognised and left out of the samples.
+- Count every sample with the same annotation (GTF) and the same settings. For a stranded library, set the strandedness in the counting program: the wrong setting loses half of the reads or nearly all of them.
+
+#### One file per sample
+
+HTSeq, STAR, RSEM, Salmon and the GDC write one file per sample. Select all files at once in the upload field, and the app joins them. The samples are named after the files, so rename the files first if they are called `ERR188297.txt` or have long identifiers. Files from different programs can't be mixed.
+
+To join HTSeq files in R instead:
+
+```r
+files <- list.files("htseq", "txt$", full.names = TRUE)
+counts <- do.call(cbind, lapply(files, read.table, row.names = 1))
+colnames(counts) <- sub(".txt", "", basename(files))
+write.csv(counts, "counts.csv")
+```
+
+#### Which file from which program
+
+A star (\*) again means that the layout was taken from the documentation or source code.
+<!-- table:counts -->
+
+**Programs that count reads per gene**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| featureCounts (Subread) | the output file (`-o counts.txt`), one for all samples | Upload it as it is: the comment line, the position columns and the BAM paths are handled, and `Length` is used for TPM. Not the `.summary` file, and not a run with `-f` (exons). Set `-s` to the strandedness of your library. |
+| featureCounts in R (Rsubread) \* | the matrix `fc$counts` | Row names must hold the gene ids. |
+| HTSeq-count | one file per sample, all selected at once, or one file for all | The files have no header, so each file must be named after its sample. The last lines (`__no_feature`, `__ambiguous` ...) are left out. Set `-s`: the default `yes` is wrong for most Illumina kits. |
+| STAR (`--quantMode GeneCounts`) | `*ReadsPerGene.out.tab`, one per sample, all selected at once | The file has three count columns: unstranded, forward and reverse. The app takes the one that fits your library and says which. You can change it. |
+| summarizeOverlaps (GenomicAlignments) \* | the matrix `assay(se)` | Row names must hold the gene ids. |
+| StringTie | `gene_count_matrix.csv` from `prepDE.py3` | Set `-l` to your read length. Ids like `ENSG00000075624\|ACTB` are split into id and symbol. `gene_abund.tab` and `t_data.ctab` have no counts. |
+| Cufflinks | not usable | Cufflinks gives FPKM and no raw counts. Count the BAM files again with featureCounts, HTSeq or Salmon. |
+
+**Programs that estimate transcript abundance**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| Salmon | `quant.sf`: the folders as a .zip, or the files named after their samples | In the Analysis tab the transcripts are added up to genes; this needs a tx2gene table or a GTF. `quant.genes.sf` (from `-g genes.gtf`) also works, one file per sample. Do not use the TPM column as counts. |
+| kallisto | `abundance.tsv`: the folders as a .zip, or the files named after their samples | As for Salmon. `abundance.h5` alone is not enough; keep the .tsv file. |
+| RSEM | `*.genes.results`, one per sample, all selected at once, or the matrix of `rsem-generate-data-matrix` | The column `expected_count` is used, and `effective_length` gives the gene lengths. For transcripts take `*.isoforms.results`. |
+| tximport, tximeta | the matrix `txi$counts`, and `txi$length` as gene lengths | Keep the default `countsFromAbundance = "no"` and upload both files. With `lengthScaledTPM`, upload only the counts and leave the length offsets off. `txi$abundance` is TPM and not a count. |
+| DRAGEN RNA (Illumina) \* | `<sample>.quant.genes.sf`, one per sample, all selected at once | For transcripts take `<sample>.quant.sf`. Both have the layout of Salmon. |
+
+**Long reads (Oxford Nanopore, PacBio)**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| bambu \* | `counts_gene.txt`, or `counts_transcript.txt` for transcripts | Not the CPM file. |
+| IsoQuant \* | `<sample>.gene_counts.tsv`, all selected at once, or the grouped counts as a matrix | Name the files after the samples. Not the TPM files. |
+| Oarfish \* | `<sample>.quant`, one per sample, all selected at once | These are transcripts. For genes, add them up with `tximport(type = "oarfish")`. |
+| FLAIR \* | `*.counts.tsv` from `flair quantify` | These are transcripts. The columns are named sample_condition_batch. |
+
+**Single cells added up per sample**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| Seurat, scanpy (pseudobulk) | the sum of the raw counts per sample and cell type | One column per donor or sample, never per cell. Use the raw counts, not the normalised layer. |
+
+**Programs with a graphical interface**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| Galaxy \* | the featureCounts or HTSeq files, or the table of **Column join** | Rename each file after its sample before you upload several. |
+| CLC, Partek Flow, Geneious, BaseSpace \* | the table with **total counts** or raw counts per gene, as text or Excel | Choose raw or total counts, not RPKM, FPKM, TPM or normalised values. |
+
+<!-- end:counts -->
+
+#### Pipelines and public data
+
+Most pipelines run one of the programs above and collect the counts of all samples in one table. Take that table.
+<!-- table:count-pipelines -->
+
+**Pipelines**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| nf-core/rnaseq \* | `salmon.merged.gene_counts.tsv` or `rsem.merged.gene_counts.tsv` | Add `*.merged.gene_lengths.tsv` as gene lengths. Do not take the TPM files. For transcripts there are the same files with `transcript`. |
+| snakemake-workflows/rna-seq-star-deseq2 \* | `results/counts/all.tsv` | Raw counts of STAR. |
+| bcbio-nextgen \* | `counts/tximport-counts.csv` or `gene/counts/counts.csv.gz` | bcbio advises against `combined.counts` for the statistics. |
+| ENCODE RNA-seq pipeline \* | `gene quantifications` (RSEM, .tsv), one per sample | The files are named by accession (ENCFF...). Rename them after your samples first. |
+| GTEx / TOPMed pipeline (RNA-SeQC) \* | `*.gene_reads.gct.gz` | Not `gene_tpm.gct`. |
+| Trinity (de novo assembly) \* | `*.gene.counts.matrix` or `*.isoform.counts.matrix` | Not the `TPM.not_cross_norm` or `TMM.EXPR` matrices. Enrichment needs an annotation of the assembled genes. |
+| Any other pipeline | the file whose name says counts, raw counts or expected counts | Leave files alone that are called TPM, FPKM, RPKM, CPM, norm, vst, rlog or scaled. |
+
+<!-- end:count-pipelines -->
+<!-- table:count-databases -->
+
+**Public data**
+
+| Program | File to upload | Keep in mind |
+|---|---|---|
+| GEO, counts made by NCBI \* | `GSE..._raw_counts_GRCh38.p13_NCBI.tsv.gz` | Ids are Entrez GeneIDs and columns are GSM accessions. The annotation table on the same page gives the symbols. Not the `norm_counts` files. |
+| GEO, files of the authors \* | the supplementary file with raw counts | Every study has its own format. Open the file first: many hold FPKM or normalised values, and the app warns when values do not look like counts. |
+| TCGA and other projects at the GDC \* | `*.rna_seq.augmented_star_gene_counts.tsv`, one per sample, all selected at once | The `unstranded` column is used, as the GDC does. File names are UUIDs: rename the files with the sample sheet of the GDC, or make the matrix with TCGAbiolinks. |
+| UCSC Xena \* | needs one step | Xena stores counts as log2(count + 1). Change them back before you upload. |
+| recount3 \* | the matrix from `transform_counts()` | The stored values are sums of base coverage. They must be transformed first. |
+| Expression Atlas \* | `E-...-raw-counts.tsv` | The Gene Name column is used for the symbols. |
+| ARCHS4 \* | the count matrix exported from the HDF5 file | The ids are gene symbols. |
+
+<!-- end:count-databases -->
+
+#### Commands and export code
+<!-- table:counts-code -->
+
+```bash
+# featureCounts (Subread)
+featureCounts -p --countReadPairs -s 2 -a genes.gtf -o counts.txt *.bam
+
+# HTSeq-count
+htseq-count -s reverse control_1.bam genes.gtf > control_1.txt
+
+# StringTie
+stringtie -e -G genes.gtf -o control_1/control_1.gtf control_1.bam
+prepDE.py3 -i . -l 150
+```
+
+```r
+# featureCounts in R (Rsubread)
+write.csv(fc$counts, "counts.csv")
+
+# summarizeOverlaps (GenomicAlignments)
+write.csv(assay(se), "counts.csv")
+
+# tximport, tximeta
+files <- list.files("salmon", "quant.sf$", recursive = TRUE, full.names = TRUE)
+names(files) <- basename(dirname(files))
+txi <- tximport(files, type = "salmon", tx2gene = tx2gene)
+write.csv(txi$counts, "gene_counts.csv")
+write.csv(txi$length, "gene_lengths.csv")
+
+# bambu
+writeBambuOutput(se, path = "bambu")
+
+# Seurat, scanpy (pseudobulk)
+pb <- AggregateExpression(obj, group.by = "sample", assays = "RNA")$RNA
+write.csv(as.matrix(pb), "pseudobulk_counts.csv")
+
+# UCSC Xena
+m <- round(2^m - 1)
+
+# recount3
+assay(rse, "counts") <- transform_counts(rse)
+write.csv(assay(rse, "counts"), "counts.csv")
+```
+
+<!-- end:counts-code -->
+
+#### What the app changes in a count table
+
+- Comment lines and summary rows (`__no_feature`, `N_unmapped`) are left out.
+- BAM file names in the header are shortened to sample names: `/data/bam/control_1.sorted.bam` becomes `control_1`.
+- Ids like `ENSG00000075624|ACTB` are split into id and symbol.
+- If an id occurs twice, the row with more reads is kept.
+- Of the three count columns of STAR, the app takes the one that fits the library: the reverse or the forward column if more than 80% of the stranded reads are in it, otherwise the unstranded one. You can change it.
 
 ### Sample sheet
 
@@ -110,15 +471,15 @@ D1_mock,mock,D1
 D1_stim,stim,D1
 ```
 
-The first column has to match the column names of the count matrix. The app looks for a grouping column called `condition`, `group`, `treatment`, `genotype` or similar. Any other columns, such as `donor`, `batch` or `sex`, can be used to colour the PCA and annotate the heatmap.
+One row per sample. The sample names have to match the column names of the count matrix. The names go in the first column, or in a column called `sample`. The app looks for a grouping column called `condition`, `group`, `treatment`, `genotype` or similar. Any other columns, such as `donor`, `batch` or `sex`, can be used to colour the PCA and annotate the heatmap.
 
 You don't have to upload one. Without a sample sheet, the app builds a table from the column names of your matrix, and you fill it in on screen. You can edit cells, set a value for several rows at once, add variables, or split the sample names into columns. The `condition` column sets the groups for the scatter, PCA and heatmap tabs.
 
-The merged count file from nf-core/rnaseq contains every sample in the run. Under **Samples to keep**, tick only the ones in your comparison before you press **Load uploaded files**.
+The merged count file of a pipeline often contains every sample of the run, or of several studies. Under **Samples to keep**, tick only the ones in your comparison before you press **Load uploaded files**.
 
 ### Gene symbols from a GTF
 
-You can upload the same `.gtf` or `.gtf.gz` your aligner used, or let the app download one. It reads the gene id, symbol, biotype and position, and adds them to your results. Symbols that are already there are never overwritten.
+If your table has only ids, add the `.gtf` or `.gtf.gz` your aligner used, or let the app download one. It reads the gene id, symbol, biotype and position, and adds them to your results. Symbols that are already there are never overwritten.
 
 - GTF and GFF3 both work, gzipped or not. A two-column table of ids and symbols works too.
 - If the file has no `gene` records, as with a StringTie assembly, the app uses the `transcript` records.
@@ -126,11 +487,13 @@ You can upload the same `.gtf` or `.gtf.gz` your aligner used, or let the app do
 
 **Download a GTF** fetches one from Ensembl (any species) or GENCODE (human and mouse). You can take the current release or name one, for example Ensembl `115` or GENCODE `48` or `M37`. If you know which release your counts were made with, use that one. A human GTF is 125 to 140 MB, so the first download can take several minutes. After that, the app uses its saved copy, which is in the folder given by `tools::R_user_dir("DEGexplorer", "cache")`.
 
-A GTF also gives gene lengths for TPM and FPKM: the total length of each gene's exons with overlaps counted once, which is the length featureCounts reports. If you supply a gene lengths file, the app uses that instead.
+A GTF also gives gene lengths for TPM and FPKM: the total length of each gene's exons with overlaps counted once, which is the length featureCounts reports. If you supply a gene lengths file, or your count file has the lengths (featureCounts, RSEM), the app uses those instead.
 
 ### The bundled example
 
-The Data tab has a menu with the example in four layouts: annotated DESeq2 results, and limma results in the three nf-core versions described above. Use it to see how each kind of file behaves.
+The Data tab has a menu with one example in four layouts: DESeq2 results with gene symbols, and limma results with symbols, without symbols, and with only the significant genes. Use it to see how the app treats each kind of table.
+
+**Example files of every tool** on the same tab is something else: a zip with small results and count files from more than 30 programs. The files are in `data/example_files` too.
 
 The Analysis tab offers the same example as counts, and two simulated ones: an interaction (two genotypes, two treatments) and a time course (two groups, five time points). They load with their design filled in. The gene names say what was planted. `KOonly_001`, for example, responds to the drug in the knockout only, so you can check that the analysis finds what it should.
 
@@ -194,7 +557,7 @@ Fold-change shrinkage is available with ashr, apeglm or normal. Genes with few c
 
 With apeglm, swapping the two groups doesn't give exactly the opposite result for genes with low counts. This is how apeglm works. If you need symmetric results, use ashr or normal.
 
-Gene-length offsets work in DESeq2 and edgeR. If you load lengths measured per sample, such as `rsem.merged.gene_lengths.tsv` or Salmon's effective lengths, the model accounts for them in the same way as tximport. A single length per gene cancels out of every comparison, so the app leaves it out and tells you.
+Gene-length offsets work in DESeq2 and edgeR. If you load lengths measured per sample, such as `txi$length` of tximport or the effective lengths of RSEM or Salmon, the model accounts for them in the same way as tximport. A single length per gene cancels out of every comparison, so the app leaves it out and tells you.
 
 ### Genes without reads in one group
 
@@ -283,7 +646,7 @@ The best input is the output folder of your quantification tool: Salmon (`quant.
 
 From these files the app reads the counts and the effective length of each transcript in each sample. If you ran the quantification with resampling, it also reads how uncertain each transcript's count is. The options are `--numGibbsSamples 50` or `--numBootstraps` in Salmon and `-b` in kallisto. edgeR and limma work best with this information.
 
-You can also upload a merged table such as `salmon.merged.transcript_counts.tsv`. Use the estimated counts, not TPM or scaled counts. The transcript column can be called `transcript_id`, `feature_id` (as in DRIMSeq), `isoform_id`, `target_id` or `tx`. With another name, the app takes the text column in which every value is unique.
+You can also upload a table with one row per transcript: from tximport with `txOut = TRUE`, `transcript_count_matrix.csv` of StringTie's `prepDE.py3`, `counts_transcript.txt` of bambu, or the transcript counts of a pipeline. Use the estimated counts, not TPM or scaled counts. The transcript column can be called `transcript_id`, `feature_id` (as in DRIMSeq), `isoform_id`, `target_id`, `TXNAME` or `tx`. With another name, the app takes the text column in which every value is unique.
 
 The app has to know which gene each transcript belongs to. It takes this from the `gene_id` column of your counts, a GTF, or a two-column `tx2gene` table. Long GENCODE ids (`ENST…|ENSG…|…`) are split automatically.
 
@@ -798,7 +1161,8 @@ DEGexplorer/
 ├── renv.lock                  # package versions used for testing
 ├── R/
 │   ├── ui.R, server.R         # the interface and what happens behind it
-│   ├── utils_io.R             # reads files and recognises their format
+│   ├── input_formats.R        # reads the results and count tables of all tools
+│   ├── utils_io.R             # reads GTF files and sample sheets
 │   ├── utils_normalise.R      # CPM, TPM, FPKM, DESeq2 and TMM
 │   ├── utils_theme.R          # shared plot style
 │   ├── utils_export.R         # figure export and gene selection
@@ -831,10 +1195,10 @@ DEGexplorer/
 │   ├── plots_enrichment.R     # gallery: figures
 │   ├── gene_report.R          # gene links and HTML report
 │   └── _disable_autoload.R    # keeps Shiny from loading R/ in the wrong order
-├── data/                      # example data, the bundled GO release, help texts
+├── data/                      # example data, example files of all tools, the bundled GO release, help texts
 ├── deploy/, Dockerfile        # running the app on a server
 ├── data-raw/                  # scripts that rebuild the example data
 ├── docs/                      # this guide and the project web page
 ├── man/figures/               # images used in the documentation
-└── tests/smoke_test.R         # checks the analysis code on the example
+└── tests/                     # checks the analysis code and every file format
 ```

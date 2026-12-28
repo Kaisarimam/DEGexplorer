@@ -1,14 +1,6 @@
 # =============================================================================
-# utils_io.R -- file reading, format auto-detection, DE-result adapters
-#
-# The app accepts differential-expression tables from DESeq2, limma(-voom),
-# edgeR and generic pipelines. Rather than demanding one fixed column naming
-# scheme, every table is passed through `standardise_de_table()`, which maps
-# whichever dialect it finds onto one canonical set of columns:
-#
-#   gene_id, gene_name, display_gene, baseMean, log2FoldChange, pvalue, padj
-#
-# Everything downstream (plots, heatmaps, enrichment) speaks only canonical.
+# utils_io.R -- gene annotation (GTF, GFF3, id-symbol tables), sample sheets and
+# writing of tables. Results tables and count matrices are read by input_formats.R.
 # =============================================================================
 
 if (!exists("%||%")) `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
@@ -31,278 +23,12 @@ natural_sort <- function(x) {
   x[order(tolower(key), x)]
 }
 
-# ---- generic delimited reader ----------------------------------------------
-
-#' Read a delimited text file, guessing the separator from the first line.
-#' Handles .tsv/.txt/.csv and gzipped versions of each.
-read_table_auto <- function(path, n_max = Inf) {
-  con <- if (grepl("\\.gz$", path, ignore.case = TRUE)) gzfile(path, "rt") else file(path, "rt")
-  first <- tryCatch(readLines(con, n = 1L, warn = FALSE), finally = close(con))
-  if (length(first) == 0 || !nzchar(first[1])) stop("File appears to be empty: ", basename(path))
-
-  n_tab <- lengths(regmatches(first, gregexpr("\t", first)))
-  n_com <- lengths(regmatches(first, gregexpr(",",  first)))
-  n_sem <- lengths(regmatches(first, gregexpr(";",  first)))
-  delim <- c("\t", ",", ";")[which.max(c(n_tab, n_com, n_sem))]
-  if (max(n_tab, n_com, n_sem) == 0) delim <- "\t"
-
-  df <- readr::read_delim(
-    path, delim = delim, show_col_types = FALSE, progress = FALSE,
-    n_max = n_max, na = c("", "NA", "NaN", "null", "None", "."),
-    name_repair = "minimal"
-  )
-  df <- df[, colnames(df) != "" & !is.na(colnames(df)), drop = FALSE]
-  if (ncol(df) < 2) {
-    stop("Only one column was parsed from ", basename(path),
-         " -- the file may use an unusual delimiter.")
-  }
-  as.data.frame(df, stringsAsFactors = FALSE)
-}
-
-# ---- DE-result dialect detection -------------------------------------------
-
-# Candidate column names per canonical field, in priority order.
-# Matching is case-insensitive and ignores dots/underscores/spaces, so
-# "adj.P.Val", "adj_p_val" and "AdjPVal" all resolve to the same field.
-DE_SYNONYMS <- list(
-  gene_id = c("gene_id", "geneid", "ensembl", "ensemblid", "ensemblgeneid",
-              "id", "row", "rowname", "rownames", "feature", "featureid",
-              "gene", "probe", "probeid", "target_id",
-              # transcript-level tables (only when no gene id column exists)
-              "transcript_id", "transcriptid", "tx", "txid", "transcript", "isoform_id", "isoform"),
-  gene_name = c("gene_name", "genename", "symbol", "genesymbol", "hgncsymbol",
-                "externalgenename", "name", "gene_symbol"),
-  log2FoldChange = c("log2foldchange", "logfc", "log2fc", "log2foldchanges",
-                     "log2ratio", "logratio", "fold_change_log2", "lfc",
-                     "log2fold_change", "coefficient", "estimate"),
-  baseMean = c("basemean", "aveexpr", "logcpm", "averageexpression",
-               "meanexpression", "baseexpr", "avgexpr", "abundance",
-               "meanexpr", "expression", "amean"),
-  pvalue = c("pvalue", "p.value", "pval", "p", "praw", "rawp",
-             "pvalues", "p_value", "nominalp"),
-  padj = c("padj", "adj.p.val", "fdr", "qvalue", "q", "adjp", "adjpval",
-           "adjustedpvalue", "padjusted", "bh", "fdr_bh", "svalue",
-           "adj_pvalue", "q_value")
-)
-
-# Column sets written by nf-core/differentialabundance, used to recognise which
-# of its outputs has been handed to the app.
-NFCORE_LIMMA_CORE  <- c("geneid", "logfc", "aveexpr", "t", "pvalue", "adjpval", "b")
-NFCORE_DESEQ2_CORE <- c("geneid", "basemean", "log2foldchange", "pvalue", "padj")
-# Columns the GTF-based annotation step appends to the *.annotated.tsv flavour.
-NFCORE_ANNOTATION_COLS <- c("chromosome", "start", "end", "width", "source", "type",
-                            "score", "phase", "geneversion", "transcriptid",
-                            "transcriptversion", "genesource", "genebiotype",
-                            "transcriptsource", "transcriptbiotype", "tag",
-                            "transcriptsupportlevel", "genename", "transcriptname",
-                            "ccdsid")
-
-.norm_key <- function(x) gsub("[^a-z0-9]", "", tolower(x))
-
-#' Work out which column of `df` supplies each canonical field.
-#' Returns a named list (canonical field -> actual column name or NA).
-detect_de_columns <- function(df) {
-  keys <- .norm_key(colnames(df))
-  out <- list()
-  used <- character(0)
-  for (field in names(DE_SYNONYMS)) {
-    hit <- NA_character_
-    for (cand in .norm_key(DE_SYNONYMS[[field]])) {
-      idx <- which(keys == cand & !(colnames(df) %in% used))
-      if (length(idx) > 0) { hit <- colnames(df)[idx[1]]; break }
-    }
-    # gene_id fallback: first character-like column that looks like an accession
-    if (is.na(hit) && field == "gene_id") {
-      for (j in seq_along(df)) {
-        v <- df[[j]]
-        if ((is.character(v) || is.factor(v)) && !(colnames(df)[j] %in% used)) {
-          if (any(grepl("^(ENS[A-Z]*G|ENS[A-Z]*T)[0-9]", as.character(v)[1:min(50, nrow(df))]))) {
-            hit <- colnames(df)[j]; break
-          }
-        }
-      }
-      if (is.na(hit) && (is.character(df[[1]]) || is.factor(df[[1]]))) hit <- colnames(df)[1]
-    }
-    if (!is.na(hit)) used <- c(used, hit)
-    out[[field]] <- hit
-  }
-  out
-}
-
-#' Name the pipeline a DE table most likely came from (for display only).
-guess_de_pipeline <- function(df) {
-  keys <- .norm_key(colnames(df))
-  if (all(c("log2foldchange", "basemean") %in% keys)) return("DESeq2")
-  if (all(c("logfc", "aveexpr") %in% keys) || "adjpval" %in% keys ||
-      "adj.p.val" %in% colnames(df))                  return("limma / limma-voom")
-  if (all(c("logfc", "logcpm") %in% keys))            return("edgeR")
-  "generic / unknown"
-}
-
-#' Recognise which nf-core/differentialabundance output a table is, if any.
-#'
-#' The pipeline emits, per contrast and per method:
-#'   <contrast>.limma.results.tsv            -- every gene tested
-#'   <contrast>.limma.results_filtered.tsv   -- significant genes only
-#'   <contrast>.limma.annotated.tsv          -- every gene plus GTF annotation
-#' and the equivalents for deseq2. All three limma flavours share the same
-#' statistics columns, so the flavour is told apart by annotation columns and by
-#' the file name, and the filtered flavour additionally by its p-value profile.
-#'
-#' @return list(pipeline, flavour, nfcore, annotated, filtered, label, notes)
-describe_de_table <- function(df, filename = NULL) {
-  keys  <- .norm_key(colnames(df))
-  fname <- tolower(basename(filename %||% ""))
-
-  is_limma  <- all(NFCORE_LIMMA_CORE  %in% keys)
-  is_deseq2 <- all(NFCORE_DESEQ2_CORE %in% keys)
-  nfcore    <- is_limma || is_deseq2
-
-  method <- if (is_limma) "limma" else if (is_deseq2) "DESeq2" else guess_de_pipeline(df)
-  annotated <- sum(NFCORE_ANNOTATION_COLS %in% keys) >= 5 || grepl("annotated", fname, fixed = TRUE)
-
-  # Filtered tables are short and carry no non-significant rows.
-  padj_col <- detect_de_columns(df)$padj
-  padj_vals <- if (!is.na(padj_col)) suppressWarnings(as.numeric(df[[padj_col]])) else NA_real_
-  padj_vals <- padj_vals[is.finite(padj_vals)]
-  looks_filtered <- length(padj_vals) > 0 &&
-    nrow(df) < 5000 && max(padj_vals) <= 0.25
-  filtered <- grepl("filtered", fname, fixed = TRUE) || looks_filtered
-
-  flavour <- if (filtered) "results_filtered" else if (annotated) "annotated" else "results"
-
-  label <- if (nfcore) {
-    sprintf("%s results (%s)", method, flavour)
-  } else method
-
-  notes <- character(0)
-  if (filtered) {
-    notes <- c(notes, sprintf(
-      paste("This looks like a pre-filtered results table (%s rows, all adjusted p <= %.3g).",
-            "Volcano / MA plots will show only the genes that survived the pipeline's own cut-off,",
-            "and enrichment run against it would use those genes as their own background.",
-            "Upload the unfiltered '*.%s.results.tsv' as the enrichment background to fix that."),
-      format(nrow(df), big.mark = ","), max(padj_vals),
-      if (is_deseq2) "deseq2" else "limma"))
-  }
-  if (nfcore && !annotated && !any(c("genename", "symbol") %in% keys)) {
-    notes <- c(notes, paste(
-      "No gene symbols in this file -- plots and reports will fall back to Ensembl ids.",
-      "Add the matching '*.annotated.tsv' as a gene-annotation file to get symbols."))
-  }
-
-  list(pipeline = method, flavour = flavour, nfcore = nfcore,
-       annotated = annotated, filtered = filtered, label = label, notes = notes)
-}
-
-#' Convert any supported DE table into the canonical schema.
-#'
-#' @param df         data frame straight from `read_table_auto()`
-#' @param overrides  optional named list to force particular column choices,
-#'                   e.g. list(padj = "FDR"); supplied by the UI mapper.
-#' @return list(data = <canonical data frame>, mapping = <list>,
-#'              pipeline = <chr>, notes = <chr vector>)
-standardise_de_table <- function(df, overrides = list()) {
-  mapping <- detect_de_columns(df)
-  for (nm in names(overrides)) {
-    v <- overrides[[nm]]
-    if (!is.null(v) && !identical(v, "") && !identical(v, "(auto)") && v %in% colnames(df)) {
-      mapping[[nm]] <- v
-    }
-  }
-  notes <- character(0)
-
-  need <- c("gene_id", "log2FoldChange", "pvalue")
-  miss <- need[vapply(need, function(f) is.na(mapping[[f]]), logical(1))]
-  if (length(miss) > 0) {
-    stop("Could not identify required column(s): ", paste(miss, collapse = ", "),
-         ".\nColumns found in the file: ", paste(colnames(df), collapse = ", "),
-         "\nUse the 'Column mapping' controls to point the app at the right columns.")
-  }
-
-  # Transcript-level table whose gene_id repeats: the transcript column is the row id
-  # and the gene becomes parent_gene_id (used to map transcripts to genes for enrichment).
-  if (anyDuplicated(df[[mapping$gene_id]]) && !"parent_gene_id" %in% colnames(df)) {
-    k <- .norm_key(colnames(df))
-    txc <- colnames(df)[match(.norm_key(c("transcript_id", "tx", "txid", "target_id", "isoform_id", "transcript", "feature_id")), k)]
-    txc <- txc[!is.na(txc) & txc != mapping$gene_id][1]
-    if (!is.na(txc) && !anyDuplicated(df[[txc]])) {
-      df$parent_gene_id <- as.character(df[[mapping$gene_id]])
-      mapping$gene_id <- txc
-      notes <- c(notes, sprintf("Transcript-level table: rows are identified by '%s'; its gene column is kept as parent_gene_id.", txc))
-    }
-  }
-
-  out <- data.frame(
-    gene_id        = as.character(df[[mapping$gene_id]]),
-    log2FoldChange = suppressWarnings(as.numeric(df[[mapping$log2FoldChange]])),
-    pvalue         = suppressWarnings(as.numeric(df[[mapping$pvalue]])),
-    stringsAsFactors = FALSE
-  )
-
-  out$padj <- if (!is.na(mapping$padj)) {
-    suppressWarnings(as.numeric(df[[mapping$padj]]))
-  } else {
-    notes <- c(notes, "No adjusted p-value column found; Benjamini-Hochberg FDR was computed from the raw p-values.")
-    p.adjust(out$pvalue, method = "BH")
-  }
-
-  out$baseMean <- if (!is.na(mapping$baseMean)) {
-    bm <- suppressWarnings(as.numeric(df[[mapping$baseMean]]))
-    # limma AveExpr / edgeR logCPM are already on a log scale; put them back on
-    # a linear scale so the MA plot's log10(x+1) axis stays meaningful.
-    key <- .norm_key(mapping$baseMean)
-    if (key %in% c("aveexpr", "logcpm") ||
-        (all(is.finite(bm)) && max(bm, na.rm = TRUE) < 40 && any(bm < 0, na.rm = TRUE))) {
-      notes <- c(notes, sprintf("Column '%s' looks log-scaled; converted to a linear scale for expression axes.",
-                                mapping$baseMean))
-      2^bm
-    } else bm
-  } else {
-    notes <- c(notes, "No mean-expression column found; MA-plot x-axis will be unavailable unless a count matrix is loaded.")
-    rep(NA_real_, nrow(out))
-  }
-
-  out$gene_name <- if (!is.na(mapping$gene_name)) {
-    as.character(df[[mapping$gene_name]])
-  } else rep(NA_character_, nrow(out))
-
-  # carry through any extra annotation columns that are not already mapped
-  taken <- unlist(mapping[!vapply(mapping, is.na, logical(1))], use.names = FALSE)
-  extra <- setdiff(colnames(df), taken)
-  if (length(extra) > 0) out <- cbind(out, df[, extra, drop = FALSE])
-
-  out <- out[!is.na(out$gene_id) & out$gene_id != "", , drop = FALSE]
-  # collapse duplicated gene ids, keeping the most significant row
-  if (anyDuplicated(out$gene_id)) {
-    n_dup <- sum(duplicated(out$gene_id))
-    ord <- order(out$pvalue, na.last = TRUE)
-    out <- out[ord, , drop = FALSE]
-    out <- out[!duplicated(out$gene_id), , drop = FALSE]
-    notes <- c(notes, sprintf("%d duplicated gene id(s) collapsed, keeping the most significant row for each.", n_dup))
-  }
-
-  out$display_gene <- ifelse(
-    is.na(out$gene_name) | trimws(out$gene_name) %in% c("", "NA", "-"),
-    out$gene_id, out$gene_name
-  )
-  # transcripts: label by transcript name (IFIT1-201) where there is one
-  if ("parent_gene_id" %in% colnames(out) && "transcript_name" %in% colnames(out)) {
-    tn <- as.character(out$transcript_name)
-    ok <- !is.na(tn) & nzchar(tn) & tn != "NA"
-    out$display_gene[ok] <- tn[ok]
-  }
-  rownames(out) <- NULL
-
-  list(data = out, mapping = mapping, pipeline = guess_de_pipeline(df), notes = notes)
-}
-
 #' The bundled example datasets offered on the Data tab.
 EXAMPLE_DATASETS <- c(
-  "DESeq2 \u2014 annotated results"                 = "deseq2",
-  "limma \u2014 annotated results"                  = "limma_annotated",
-  "limma \u2014 plain results.tsv (no symbols)"     = "limma_results",
-  "limma \u2014 results_filtered.tsv (DEGs only)"   = "limma_filtered"
+  "DESeq2, all genes with symbols"            = "deseq2",
+  "limma, all genes with symbols"             = "limma_annotated",
+  "limma, all genes without symbols"          = "limma_results",
+  "limma, only the significant genes"         = "limma_filtered"
 )
 
 # ---- GTF / GFF annotation ---------------------------------------------------
@@ -381,9 +107,8 @@ is_gtf_file <- function(path, filename = NULL) {
 
 #' Read gene-level annotation straight out of a GTF or GFF3.
 #'
-#' Removes the need for a separate id/symbol table: point the app at the same
-#' annotation the aligner and nf-core/differentialabundance used and every
-#' gene id, symbol, biotype and locus comes from one file.
+#' Removes the need for a separate id/symbol table: with the annotation that the
+#' aligner used, every gene id, symbol, biotype and locus comes from one file.
 #'
 #' Only "gene" rows are kept (falling back to "transcript" rows, deduplicated,
 #' for annotations that have none), and the file is streamed in chunks so a
@@ -461,9 +186,9 @@ read_gtf_annotation <- function(path, max_extra = 10L) {
 
 #' Read a gene annotation table and reduce it to the columns worth carrying.
 #'
-#' Accepts anything with a gene id column plus a symbol column: an
-#' nf-core/differentialabundance '*.annotated.tsv', the pipeline's own
-#' gene-info table, a two-column id/symbol map, or a GTF-derived table.
+#' Accepts anything with a gene id column plus a symbol column: a two-column
+#' id/symbol map, a BioMart export, an annotated results table of a pipeline,
+#' or a GTF-derived table.
 read_gene_annotation <- function(path, filename = NULL) {
   if (is_gtf_file(path, filename)) return(read_gtf_annotation(path))
   df  <- read_table_auto(path)
@@ -542,58 +267,14 @@ enrichment_universe <- function(de, universe_ids = NULL, count_ids = NULL) {
   unique(as.character(u[!is.na(u) & u != ""]))
 }
 
-# ---- count / length matrices ------------------------------------------------
-
-#' Read a gene x sample numeric matrix.
-#' Tolerates an extra `gene_name` (or similar) second column, as produced by
-#' nf-core/rnaseq's rsem.merged.gene_counts.tsv, and returns that separately.
-read_matrix_auto <- function(path) {
-  df <- read_table_auto(path)
-  id_col <- colnames(df)[1]
-  ids <- as.character(df[[1]])
-
-  rest <- df[, -1, drop = FALSE]
-  # drop leading non-numeric annotation columns (e.g. gene_name)
-  ann <- NULL
-  while (ncol(rest) > 0) {
-    v <- rest[[1]]
-    num <- suppressWarnings(as.numeric(as.character(v)))
-    if (all(is.na(num)) && !all(is.na(v))) {
-      if (is.null(ann)) ann <- data.frame(gene_id = ids,
-                                          gene_name = as.character(v),
-                                          stringsAsFactors = FALSE)
-      rest <- rest[, -1, drop = FALSE]
-    } else break
-  }
-  if (ncol(rest) < 1) stop("No numeric sample columns found in ", basename(path))
-
-  mat <- suppressWarnings(as.matrix(vapply(rest, function(x) as.numeric(as.character(x)),
-                                            numeric(nrow(rest)))))
-  colnames(mat) <- colnames(rest)
-  rownames(mat) <- ids
-
-  keep <- !is.na(ids) & ids != ""
-  mat <- mat[keep, , drop = FALSE]
-  if (!is.null(ann)) ann <- ann[keep, , drop = FALSE]
-
-  if (anyDuplicated(rownames(mat))) {
-    o <- order(rowMeans(mat, na.rm = TRUE), decreasing = TRUE)
-    mat <- mat[o, , drop = FALSE]
-    if (!is.null(ann)) ann <- ann[o, , drop = FALSE]
-    dup <- duplicated(rownames(mat))
-    mat <- mat[!dup, , drop = FALSE]
-    if (!is.null(ann)) ann <- ann[!dup, , drop = FALSE]
-  }
-  mat[!is.finite(mat)] <- NA_real_
-  list(matrix = mat, annotation = ann, id_column = id_col)
-}
-
 # ---- sample metadata --------------------------------------------------------
 
 #' Read a sample sheet. First column = sample id; a `condition`-like column is
 #' located case-insensitively and renamed to `condition`.
 read_sample_metadata <- function(path) {
   df <- read_table_auto(path)
+  k <- .norm_key(colnames(df)); i <- match(c("sample", "sampleid", "samplename", "samples"), k); i <- i[!is.na(i)][1]
+  if (!is.na(i) && i > 1) df <- df[c(i, setdiff(seq_along(df), i))]      # the sample names need not stand first
   colnames(df)[1] <- "sample"
   df$sample <- as.character(df$sample)
 

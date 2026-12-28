@@ -9,16 +9,13 @@ authors:
     affiliation: "CSIR-Institute of Genomics and Integrative Biology (CSIR-IGIB), New Delhi 110007, India; Academy of Scientific and Innovative Research (AcSIR), Ghaziabad 201002, India"
 repository-code: "https://github.com/Kaisarimam/DEGexplorer"
 license: MIT
-version: 1.2.1
-date-released: "2026-12-27"
+version: 1.3.0
+date-released: "2026-12-28"
 doi: "10.5281/zenodo.24370298"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24370298"
     description: "Concept DOI: always resolves to the latest version"
-  - type: doi
-    value: "10.5281/zenodo.25693903"
-    description: "DOI of version 1.2.1"
   - type: doi
     value: "10.5281/zenodo.25681169"
     description: "DOI of version 1.2.0"

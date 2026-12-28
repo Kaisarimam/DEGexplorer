@@ -31,7 +31,8 @@ split_tx_ids <- function(ids) {
 }
 
 TX_ID_COLUMNS   <- c("tx", "transcript_id", "transcript", "target_id", "name", "txid", "tx_id", "isoform_id",
-                     "feature_id", "transcriptid", "isoformid", "featureid")   # feature_id: DRIMSeq; featureID: DEXSeq
+                     "feature_id", "transcriptid", "isoformid", "featureid",     # feature_id: DRIMSeq; featureID: DEXSeq
+                     "txname", "tname", "transcriptnames")                       # bambu; Oarfish; ballgown
 GENE_ID_COLUMNS <- c("gene_id", "gene", "geneid", "gene_ids")
 
 #' The column of a transcript table that identifies its rows: a known name whose values are
@@ -68,10 +69,12 @@ read_transcript_matrix <- function(path) {
   gene_i <- match(GENE_ID_COLUMNS, key); gene_i <- gene_i[!is.na(gene_i) & gene_i != id_i][1]
   name_i <- match(c("gene_name", "genename", "symbol"), key); name_i <- name_i[!is.na(name_i)][1]
   sample_cols <- setdiff(which(num), c(id_i, gene_i, name_i))
+  described <- .norm_key(colnames(df)) %in% .COUNT_ANNOTATION                     # start, end, length: not samples
+  if (length(setdiff(sample_cols, which(described)))) sample_cols <- setdiff(sample_cols, which(described))
   if (!length(sample_cols)) stop("No numeric sample columns found in ", basename(path), ".")
   sp <- split_tx_ids(df[[id_i]])
   m <- as.matrix(as.data.frame(lapply(df[sample_cols], function(x) suppressWarnings(as.numeric(x)))))
-  colnames(m) <- colnames(df)[sample_cols]
+  colnames(m) <- clean_sample_names(colnames(df)[sample_cols])
   rownames(m) <- sp$transcript_id
   if (anyDuplicated(rownames(m))) stop(sprintf(paste(
     "the ids in the column '%s' are not unique, so it cannot be the transcript column. The table needs one row per",
@@ -124,22 +127,23 @@ merge_tx2gene <- function(ids, ...) {
 
 # ---- quantification folders ---------------------------------------------------------
 
-#' Find per-sample quantifications under a directory (Salmon quant.sf, kallisto
-#' abundance.tsv/.h5, RSEM *.isoforms.results), also when the tables are gzipped.
+#' Find per-sample quantifications under a directory (Salmon quant.sf, DRAGEN <sample>.quant.sf,
+#' kallisto abundance.tsv/.h5, RSEM *.isoforms.results), also when the tables are gzipped.
 find_quant_dirs <- function(root) {
   if (!dir.exists(root)) stop("Folder not found: ", root)
-  f <- list.files(root, pattern = "^(quant\\.sf|abundance\\.tsv)(\\.gz)?$|^abundance\\.h5$|\\.isoforms\\.results(\\.gz)?$",
+  f <- list.files(root, pattern = "(^|\\.)quant\\.sf(\\.gz)?$|^abundance\\.tsv(\\.gz)?$|^abundance\\.h5$|\\.isoforms\\.results(\\.gz)?$",
                   recursive = TRUE, full.names = TRUE)
   f <- f[!grepl("/(aux_info|libParams|logs)/", f)]
   if (!length(f)) stop("No Salmon (quant.sf), kallisto (abundance.tsv) or RSEM (*.isoforms.results) files, plain or gzipped (.gz), under ", root, ".")
-  tool <- ifelse(startsWith(basename(f), "quant.sf"), "salmon",
+  tool <- ifelse(grepl("quant\\.sf(\\.gz)?$", basename(f)), "salmon",
           ifelse(grepl("^abundance", basename(f)), "kallisto", "rsem"))
   d <- data.frame(dir = dirname(f), file = f, tool = tool, stringsAsFactors = FALSE)
-  d$sample <- ifelse(d$tool == "rsem", sub("\\.isoforms\\.results(\\.gz)?$", "", basename(d$file)), basename(d$dir))
-  # Salmon and kallisto: one entry per folder. RSEM: one per file name, because one folder can hold
+  own <- d$tool == "rsem" | grepl("[^/]\\.quant\\.sf(\\.gz)?$", d$file)            # the file is named after the sample
+  d$sample <- ifelse(own, sub("\\.(isoforms\\.results|quant\\.sf)(\\.gz)?$", "", basename(d$file)), basename(d$dir))
+  # Salmon and kallisto: one entry per folder. RSEM and DRAGEN: one per file name, because one folder can hold
   # every sample. A plain table is preferred over a gzipped one, and that over kallisto's .h5.
-  d <- d[order(d$dir, ifelse(grepl("\\.h5$", d$file), 2, grepl("\\.gz$", d$file)), method = "radix"), , drop = FALSE]
-  d <- d[!duplicated(paste(d$dir, ifelse(d$tool == "rsem", d$sample, ""), sep = "\r")), , drop = FALSE]
+  d$own <- own; d <- d[order(d$dir, ifelse(grepl("\\.h5$", d$file), 2, grepl("\\.gz$", d$file)), method = "radix"), , drop = FALSE]
+  d <- d[!duplicated(paste(d$dir, ifelse(d$own, d$sample, ""), sep = "\r")), , drop = FALSE]
   if (length(unique(d$tool)) > 1) stop("The folder mixes outputs of ", paste(unique(d$tool), collapse = " and "), ".")
   if (anyDuplicated(d$sample)) d$sample <- make.unique(d$sample)
   d

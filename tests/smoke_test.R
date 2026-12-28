@@ -13,7 +13,7 @@ suppressPackageStartupMessages({
 
 root <- if (file.exists("app.R")) "." else ".."
 app_file <- function(...) file.path(root, ...)
-for (f in c("hosting.R", "help.R", "utils_io.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
+for (f in c("hosting.R", "help.R", "utils_io.R", "input_formats.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
             "plots_de.R", "plots_qc.R", "enrichment.R", "gene_sets.R", "enrichment_tables.R",
             "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "gene_set_methods.R", "gene_set_export.R", "clusters.R", "interactive.R", "de_analysis.R",
             "annotation_sources.R", "transcripts.R", "dtu.R", "de_qc.R", "de_report.R", "gene_explorer.R")) {
@@ -50,12 +50,12 @@ i_filt <- describe_de_table(filt_raw,  "x.limma.results_filtered.tsv")
 i_ds2  <- describe_de_table(deseq_raw, "x.deseq2.annotated.tsv")
 
 check("limma annotated layout recognised",
-      i_ann$nfcore && i_ann$pipeline == "limma" && i_ann$flavour == "annotated")
+      i_ann$tool == "limma" && i_ann$annotated && !i_ann$filtered)
 check("limma plain results layout recognised",
-      i_res$nfcore && i_res$flavour == "results" && !i_res$filtered)
+      i_res$tool == "limma" && !i_res$annotated && !i_res$filtered)
 check("limma DEGs-only layout recognised",
-      i_filt$nfcore && i_filt$flavour == "results_filtered" && i_filt$filtered)
-check("DESeq2 layout recognised", i_ds2$nfcore && i_ds2$pipeline == "DESeq2")
+      i_filt$tool == "limma" && i_filt$filtered)
+check("DESeq2 layout recognised", i_ds2$tool == "deseq2" && i_ds2$pipeline == "DESeq2")
 check("filtered table raises a warning note", length(i_filt$notes) > 0)
 check("symbol-less table is flagged",
       any(grepl("No gene symbols", i_res$notes)))
@@ -848,6 +848,8 @@ if (is.null(de_engine_missing("ebseq"))) {
   check("EBSeq runs on a 3-level main variable (pairwise)", !inherits(r3, "error") &&
         length(r3$results) == 2 && nrow(r3$results[[1]]) == length(r3$kept))
   if (!inherits(r3, "error"))
+    check("EBSeq: log2FoldChange is the posterior fold change (PostFC), not the raw one (RealFC)", {
+      d <- r3$results[[1]]; e <- abs(d$log2FoldChange - d$log2RealFC); any(e > 1e-3, na.rm = TRUE) && mean(abs(d$log2FoldChange) <= abs(d$log2RealFC) + 1e-6, na.rm = TRUE) > 0.9 })
     check("EBSeq keeps every filtered gene in each comparison, NA where untestable",
           all(vapply(r3$results, function(df) all(!is.na(df$gene_id)) &&
                        all(is.na(df$padj) == is.na(df$log2FoldChange)), logical(1))))
@@ -1704,6 +1706,8 @@ if (has("shiny", "DT", "shinyjs", "colourpicker", "shinythemes", "DESeq2")) chec
     res["a transcript table is not cut down to genes"] <<- identical(rownames(I(av$counts)), tx_id) && is.null(I(av$quant))
   }))))
   if (!all(res)) cat("     failed:", names(res)[!res], "\n"); length(res) == 7 && all(res) })
+
+source(file.path(root, "tests", "input_formats_test.R"), local = TRUE)
 
 # runApp() would otherwise source R/*.R alphabetically before app.R, and
 # annotation_sources.R needs organisms.R first.

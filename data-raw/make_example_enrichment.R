@@ -63,7 +63,7 @@ relations <- strsplit(opt("--relations", "is_a,part_of"), ",")[[1]]
 out_dir   <- opt("--out", "data/example_enrichment")
 stopifnot(evidence %in% c("all", "no-iea", "experimental"))
 
-source("R/utils_io.R")
+source("R/utils_io.R"); source("R/input_formats.R")
 options(timeout = 600)
 cache <- file.path(tempdir(), "go_release"); dir.create(cache, showWarnings = FALSE)
 
