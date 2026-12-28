@@ -1,7 +1,5 @@
 # DEGexplorer 1.3.0
 
-Not released yet.
-
 ## Files of any program
 - Results tables of DESeq2, edgeR, limma, dream, EBSeq, NOISeq, ROTS, TCC, DEGseq, SAMseq,
   ballgown, sleuth, DEXSeq, Cuffdiff, PyDESeq2, scanpy, Seurat, Galaxy, GEO2R, CLC, Partek and
