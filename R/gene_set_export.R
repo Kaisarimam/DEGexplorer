@@ -130,6 +130,7 @@ write_compare_bundle <- function(x, file, table = x$table) .zip_run(file, functi
   g <- do.call(rbind, lapply(names(x$genes), function(n) do.call(rbind, lapply(names(x$genes[[n]]), function(s) if (length(x$genes[[n]][[s]])) data.frame(Comparison = n, Direction = s, gene_id = x$genes[[n]][[s]])))))
   if (!is.null(g)) .csv(g, file.path(dir, "significant_genes.csv"))
   dir.create(file.path(dir, "results")); for (n in names(x$tables)) .csv(x$tables[[n]], file.path(dir, "results", paste0(make.names(n), ".csv")))
+  if (length(x$notes)) writeLines(x$notes, file.path(dir, "NOTES.txt"))
   s <- x$settings; writeLines(c(sprintf("Method: %s", if (x$method == "gsea") "GSEA" else "over-representation"), sprintf("%s: %s", names(s), vapply(s, format, ""))), file.path(dir, "SETTINGS.txt"))
   write_versions(dir, x$database, x$version)
 })

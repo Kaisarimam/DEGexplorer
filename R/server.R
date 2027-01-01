@@ -54,7 +54,7 @@ app_server <- function(input, output, session) {
   options(shiny.maxRequestSize = max_upload_mb() * 1024^2)   # 2 GB on a personal computer (full GTFs)
   session$onSessionEnded(function() log_memory())
 
-  rv <- reactiveValues(
+  initial_data <- list(
     de = NULL, de_raw = NULL, de_notes = character(0), de_pipeline = NULL,
     counts = NULL, counts_ann = NULL, lengths = NULL, norm_supplied = NULL,
     gene_ann = NULL, universe_ids = NULL, de_info = NULL,
@@ -71,74 +71,46 @@ app_server <- function(input, output, session) {
     pv_png = NULL, pv_msg = NULL,
     messages = NULL
   )
+  rv <- do.call(reactiveValues, initial_data)
+
+  invalidate_report <- function() {
+    rv$gene_report_html <- NULL
+    rv$gene_report_msg <- NULL
+  }
 
   # =========================================================================
   # Data loading
   # =========================================================================
 
-  # Each bundled example is one result-table layout for the same comparison
-  # (stim vs mock), sharing the same counts / lengths / VST matrices and sample
-  # sheet. data-raw/make_example_de_tables.R builds them from the example counts.
-  EXAMPLE_FILES <- list(
-    deseq2 = list(
-      de  = "data/example_deseq2_results.tsv.gz",
-      lab = "bundled example: stim vs mock (DESeq2, annotated)"),
-    limma_annotated = list(
-      de  = "data/example_limma_results.tsv.gz",
-      lab = "bundled example: stim vs mock (limma, annotated)"),
-    limma_results = list(
-      de  = "data/example_limma_results_plain.tsv.gz",
-      ann = "data/example_limma_results.tsv.gz",
-      lab = "bundled example: stim vs mock (limma, plain results.tsv)"),
-    limma_filtered = list(
-      de  = "data/example_limma_results_filtered.tsv.gz",
-      ann = "data/example_limma_results.tsv.gz",
-      uni = "data/example_limma_results_plain.tsv.gz",
-      lab = "bundled example: stim vs mock (limma, significant genes only)")
-  )
-
+  #' Load one of the public studies of R/examples.R.
   load_example <- function(which = "deseq2") {
-    spec <- EXAMPLE_FILES[[which]] %||% EXAMPLE_FILES[["deseq2"]]
-
-    de_raw <- read_table_auto(app_file(spec$de))
-    info   <- describe_de_table(de_raw, spec$de)
-    std    <- standardise_de_table(de_raw)
-
-    ann <- if (!is.null(spec$ann)) read_gene_annotation(app_file(spec$ann)) else NULL
-    fill <- apply_gene_annotation(std$data, ann)
-
-    uni <- if (!is.null(spec$uni)) {
-      u <- read_table_auto(app_file(spec$uni))
-      um <- detect_de_columns(u)
-      if (is.na(um$gene_id)) NULL else unique(.id_text(u[[um$gene_id]]))
-    } else NULL
-
-    cnt  <- read_matrix_auto(app_file("data/example_rsem_gene_counts.tsv.gz"))
-    len  <- read_matrix_auto(app_file("data/example_rsem_gene_lengths.tsv.gz"))
-    nrm  <- read_matrix_auto(app_file("data/example_vst.tsv.gz"))
-    meta <- read_sample_metadata(app_file("data/example_samplesheet.csv"))
-
-    rv$de <- fill$data; rv$de_raw <- de_raw
+    ex <- example_results(which)
+    info <- describe_de_table(ex$de, ex$file); std <- standardise_de_table(ex$de)
+    fill <- apply_gene_annotation(std$data, ex$ann)
+    rv$de <- fill$data; rv$de_raw <- ex$de
     rv$de_notes <- c(std$notes, info$notes); rv$de_pipeline <- info$label
-    rv$de_info <- info; rv$gene_ann <- ann; rv$universe_ids <- uni
-    rv$counts <- cnt$matrix; rv$counts_ann <- cnt$annotation
-    rv$lengths <- len$matrix; rv$norm_supplied <- nrm$matrix
-    rv$meta <- meta; rv$loaded <- TRUE
-    rv$source_label <- spec$lab
+    rv$de_info <- info; rv$gene_ann <- ex$ann; rv$universe_ids <- ex$universe
+    rv$counts <- ex$counts; rv$counts_ann <- ex$counts_ann
+    rv$lengths <- ex$lengths; rv$norm_supplied <- ex$norm
+    rv$meta <- ex$meta; rv$loaded <- TRUE
+    rv$source_label <- ex$label
+    n <- function(x) format(x, big.mark = ",")
     rv$messages <- list(type = "ok", text = paste0(
-      sprintf("Loaded %s \u2014 %s rows. ", spec$lab, format(nrow(fill$data), big.mark = ",")),
-      if (fill$n_filled > 0) sprintf("%s gene symbol(s) filled in from the annotated table. ",
-                                     format(fill$n_filled, big.mark = ",")) else "",
-      if (!is.null(uni)) sprintf("Enrichment background set from the unfiltered results (%s genes). ",
-                                 format(length(uni), big.mark = ",")) else "",
-      "Also loaded: RSEM counts, gene lengths, VST matrix and sample sheet."))
+      sprintf("Loaded the public example: %s \u2014 %s rows. ", ex$label, n(nrow(fill$data))),
+      if (fill$n_filled > 0) sprintf("%s gene symbol(s) filled in from the annotated table. ", n(fill$n_filled)) else "",
+      if (!is.null(ex$universe)) sprintf("Enrichment background set from the unfiltered results (%s genes). ", n(length(ex$universe))) else "",
+      "Also loaded: ", ex$extra, "."))
     reset_enrichment()
+    rv$cmp_groups <- ex$groups
+    updateSelectInput(session, "organism", selected = ex$organism)
   }
 
   #' Results derived from the previous table no longer apply. Clusters stay when only the
   #' comparison changed within the same run (run_at), because they use the same samples.
   reset_enrichment <- function(run_at = NULL) {
+    invalidate_report()
     same_run <- identical(run_at, rv$run_at)
+    if (is.null(run_at) || !same_run) clear_batch_cache()
     rv$gsea <- NULL; rv$gsea_sets <- list()
     if (is.null(run_at) || !identical(run_at, rv$run_at)) {
       rv$clusters <- NULL; rv$cluster_sets <- list(); rv$cl_ks <- NULL; rv$cl_enrich <- NULL
@@ -164,16 +136,35 @@ app_server <- function(input, output, session) {
     res <- tryCatch({ load_example(input$example_choice %||% "deseq2"); NULL },
                     error = function(e) conditionMessage(e))
     if (!is.null(res)) rv$messages <- list(type = "err",
-      text = paste("That bundled example could not be loaded:", res))
+      text = paste("That example could not be loaded:", res))
   }, ignoreInit = TRUE)
 
   observeEvent(input$reset_all, {
-    for (nm in c("de","de_raw","counts","counts_ann","lengths","norm_supplied","meta",
-                 "gene_ann","universe_ids","de_info"))
-      rv[[nm]] <- NULL
-    rv$loaded <- FALSE; rv$de_notes <- character(0); rv$source_label <- ""
+    for (nm in names(initial_data)) rv[[nm]] <- initial_data[[nm]]
+    clear_batch_cache()
+    # Replace the server-side choice lists as well as the selected values.
+    # Otherwise the pickers can still search genes from the previous study.
+    for (id in paste0(c("v", "m", "s", "h", "g"), "_gene_dropdown"))
+      updateSelectizeInput(session, id, choices = character(0), selected = character(0), server = TRUE)
+    for (id in c("s_group_x", "s_group_y", "h_reference", "p_colour_by", "p_shape_by"))
+      updateSelectInput(session, id, choices = character(0))
+    for (id in c("p_batch", "h_batch", "cl_batch"))
+      updateSelectInput(session, id, choices = c("(none)" = ""), selected = "")
+    updateCheckboxGroupInput(session, "h_annotate_by", choices = character(0))
+    d_fetch$ann <- NULL; d_fetch$len <- NULL; d_fetch$label <- NULL
+    # Clear both the displayed filenames and the file metadata Shiny holds.
+    shinyjs::runjs("
+      document.querySelectorAll('input[type=file]').forEach(function(el) {
+        el.value = '';
+        $(el).closest('.input-group').find('input[type=text]').val('');
+        $('#' + el.id + '_progress').css('visibility', 'hidden');
+        Shiny.setInputValue(el.id, null, {priority:'event'});
+      });")
+    for (id in c("id_text", "e_bg_text", paste0(c("v","m","s","h","g"), "_gene_paste")))
+      updateTextAreaInput(session, id, value = "")
+    for (id in c("a_quant_path", "a_custom", "a_custom_name", "g_context"))
+      updateTextInput(session, id, value = "")
     rv$messages <- list(type = "ok", text = "Cleared. Upload files or load the example.")
-    reset_enrichment()
   }, ignoreInit = TRUE)
 
   # column-mapping UI appears once a results file is uploaded
@@ -403,7 +394,7 @@ app_server <- function(input, output, session) {
         strong("Notes on the loaded table: "), paste(rv$de_notes, collapse = " ")),
       if (is.null(rv$de)) div(class = "note-warn",
         "No data loaded yet. Upload a results file, or press ",
-        strong("Load bundled example"), " to explore the app.")
+        strong("Load example"), " to explore the app.")
     )
   })
 
@@ -477,6 +468,9 @@ app_server <- function(input, output, session) {
   # ---- batch-corrected matrices for figures (R/clusters.R) ---------------------------
 
   batch_cache <- new.env(parent = emptyenv())
+  clear_batch_cache <- function() {
+    rm(list = ls(batch_cache, all.names = TRUE), envir = batch_cache)
+  }
   #' Expression matrix for a figure, with the batch effect chosen in that tab removed.
   figure_matrix <- function(p, source, method) {
     b <- input[[paste0(p, "_batch")]] %||% ""
@@ -1214,7 +1208,7 @@ app_server <- function(input, output, session) {
                       "imported:")
   }, ignoreInit = TRUE)
 
-  # The demo tables go through exactly the same import path as a user's files.
+  # The example tables go through exactly the same import path as a user's files.
   demo_files <- function() example_enrichment_files(app_file("data", "example_enrichment"))
 
   observeEvent(input$x_import_demo, {
@@ -1223,7 +1217,7 @@ app_server <- function(input, output, session) {
       showNotification("The example files are missing from data/example_enrichment/.",
                        type = "error"); return(invisible())
     }
-    do_gallery_import(f, basename(f), "auto", "example files (computed from the bundled demo data):")
+    do_gallery_import(f, basename(f), "auto", "example files (GO terms of the macrophage example):")
   }, ignoreInit = TRUE)
 
   output$x_dl_demo <- downloadHandler(
@@ -1524,6 +1518,10 @@ app_server <- function(input, output, session) {
   # =========================================================================
 
   gene_info_ids <- reactive(genes_for("g"))
+  observeEvent(list(rv$de, input$padj_cutoff, input$lfc_cutoff, input$basemean_cutoff,
+                    input$g_gene_mode, input$g_gene_dropdown, input$g_top_n, input$g_gene_paste,
+                    input$g_pathway_term, input$g_context, input$g_species, input$organism),
+               invalidate_report(), ignoreInit = TRUE, priority = 10)
 
   output$gene_link_table <- DT::renderDT({
     ids <- gene_info_ids()
@@ -1543,20 +1541,23 @@ app_server <- function(input, output, session) {
     if (isTRUE(input$g_live)) {
       withProgress(message = "Fetching gene information...", value = 0.2, {
         lim <- min(length(ids), input$g_max_live %||% 25)
-        summaries <- fetch_gene_summaries(utils::head(sym, lim), species = organism()$mygene %||% organism()$species)
+        requested <- unique(utils::head(sym, lim))
+        summaries <- fetch_gene_summaries(requested, species = organism()$mygene %||% organism()$species)
         incProgress(0.4, detail = "publications")
         pubs <- list()
-        for (s in utils::head(sym, lim)) {
+        for (s in requested) {
           pubs[[s]] <- fetch_publications(s, input$g_context %||% "", input$g_n_pubs %||% 5)
         }
       })
-      if (is_fetch_error(summaries)) {
-        rv$gene_report_msg <- list(type = "warn", text = paste0(
-          "Live lookups failed (", fetch_error_message(summaries),
-          "). The report was built from database links only."))
-      } else {
-        rv$gene_report_msg <- list(type = "ok", text = "Live gene descriptions and publications retrieved.")
-      }
+      n_desc <- if (is.data.frame(summaries)) nrow(summaries) else 0L
+      n_pubs <- sum(vapply(pubs, function(x) is.data.frame(x) && nrow(x) > 0, logical(1)))
+      n_fail <- sum(vapply(pubs, is_fetch_error, logical(1)))
+      rv$gene_report_msg <- list(
+        type = if (n_desc < length(requested) || n_fail) "warn" else "ok",
+        text = paste(sprintf("Of %d requested genes, %d have descriptions and %d have publications.",
+                             length(requested), n_desc, n_pubs),
+                     if (is_fetch_error(summaries)) fetch_error_message(summaries),
+                     if (n_fail) sprintf("%d literature lookups failed.", n_fail)))
     } else {
       rv$gene_report_msg <- list(type = "ok",
         text = "Report built with database links. Tick 'Fetch live...' to add descriptions and publications.")
@@ -1643,11 +1644,11 @@ app_server <- function(input, output, session) {
   register_export("p", function() combine_stacked(pca_obj(), scree_obj()),
                   "pca_scree", h_scale = 1.6)
 
-  # Load the bundled example at start-up so the app is never empty. Failure is
+  # Load the first example at start-up so the app is never empty. Failure is
   # non-fatal: the Data tab then simply invites the user to upload files.
   tryCatch(isolate(load_example()), error = function(e) {
     rv$messages <- list(type = "warn",
-      text = paste("The bundled example could not be loaded:", conditionMessage(e),
+      text = paste("The example could not be loaded:", conditionMessage(e),
                    "-- upload your own files on this tab."))
   })
 }

@@ -54,6 +54,19 @@ INPUT_NA <- c("", "NA", "NaN", "null", "None", ".", "?", "n/a", "N/A", "#N/A", "
 .ID_HEADER_RE <- paste0("^(x|rn|index|row.*|unnamed.*|.*gene.*|.*id|id.*|.*ids|.*symbol.*|.*name.*|.*transcript.*|.*isoform.*|",
                         ".*feature.*|.*probe.*|.*target.*|tx.*|ensembl.*|entrez.*|locus.*|orf|tag|accession)$")
 .skeleton <- function(x) gsub("[0-9]+", "0", x)
+# Words that stand above an id column. Any other text shaped like the ids below it is itself an id.
+.ID_WORDS <- c("x", "rn", "index", "id", "ids", "name", "names", "symbol", "symbols", "gene", "genes", "geneid", "geneids", "genename",
+               "genenames", "genesymbol", "genesymbols", "ensembl", "ensemblid", "ensemblgene", "ensemblgeneid", "entrez", "entrezid", "entrezgene",
+               "entrezgeneid", "transcript", "transcripts", "transcriptid", "transcriptname", "isoform", "isoformid", "feature", "featureid", "target",
+               "targetid", "probe", "probeid", "probeset", "probesetid", "trackingid", "locus", "locustag", "orf", "tag", "accession")
+#' "geneA" above "geneB" and "geneC": the same start as all of them, and no longer or shorter than they are.
+.id_like_others <- function(h, ids) {
+  ids <- ids[nzchar(ids)]
+  if (length(ids) < 2 || .norm_key(h) %in% .ID_WORDS) return(FALSE)
+  n <- nchar(ids); k <- 0L
+  while (k < min(n) && length(unique(substr(ids, 1, k + 1))) == 1) k <- k + 1L
+  k >= 2 && substr(h, 1, k) == substr(ids[1], 1, k) && nchar(h) > k && nchar(h) >= min(n) && nchar(h) <= max(n)
+}
 
 #' Work out separator, first line of the table, header and decimal sign from the first lines.
 #' @return list(delim, skip = lines before the data, names, decimal, shifted, headerless)
@@ -109,7 +122,7 @@ table_layout <- function(path, n_peek = 60L) {
   rest <- H[-1]
   headerless <- !shifted && length(R) > 0 && length(rest) >= 1 && nzchar(trimws(H[1])) &&
     mean(.is_num_text(rest) | rest %in% INPUT_NA) >= 0.5 && any(.is_num_text(rest)) &&
-    (H[1] == "N_unmapped" || .skeleton(H[1]) %in% .skeleton(first) || !grepl(.ID_HEADER_RE, .norm_key(H[1])))
+    (H[1] == "N_unmapped" || .skeleton(H[1]) %in% .skeleton(first) || !grepl(.ID_HEADER_RE, .norm_key(H[1])) || .id_like_others(H[1], first))
   # A header of numbers ("gene 1 2 3") keeps its name; numbers with decimals are data.
   names <- if (headerless) NULL else if (shifted) c("", H) else H
 
@@ -158,7 +171,7 @@ table_layout <- function(path, n_peek = 60L) {
 #' Row names written by write.csv() or write.table() become the first column; comment lines above the
 #' table are skipped; files without a header get the names V1, V2, ...
 #' @return data.frame; attribute "input_notes" says what was done, "headerless" is TRUE without a header
-read_table_auto <- function(path, n_max = Inf) {
+read_table_auto <- function(path, n_max = Inf, matrix_input = FALSE) {
   kind <- .excel_kind(path)
   if (kind == "xls") stop("This is an old Excel file (.xls). Open it in Excel, save it as .xlsx or CSV, and upload that.")
   if (kind == "xlsx") {
@@ -198,6 +211,13 @@ read_table_auto <- function(path, n_max = Inf) {
   blank <- which(!nzchar(nm) & !drop)
   for (i in blank) nm[i] <- if (i == which(!drop)[2] && !is.numeric(df[[i]]) && !"gene_name" %in% nm) "gene_name" else paste0("column_", i)
   colnames(df) <- nm
+  # Subsetting a data frame can silently turn duplicate headers into A, A.1.
+  # Check the actual header before that happens, including for Excel files.
+  if (matrix_input && anyDuplicated(nm[!drop])) {
+    dup <- unique(nm[!drop][duplicated(nm[!drop])])
+    stop("Duplicate column names in ", basename(path), ": ", paste(dup, collapse = ", "),
+         ". Give each sample and annotation column a unique name before uploading.")
+  }
   df <- df[, !drop, drop = FALSE]
   if (ncol(df) < 2) stop("Only one column was found in ", basename(path), ". The table needs columns separated by tabs, commas or semicolons.")
   rownames(df) <- NULL
@@ -393,9 +413,15 @@ de_comparisons <- function(df) {
   }
   i <- match(c("comparison", "contrast", "comparisonid", "contrastid", "contrastname", "cluster"), keys); i <- i[!is.na(i)][1]
   if (!is.na(i)) {
-    v <- as.character(df[[i]]); u <- unique(v[!is.na(v)])
-    id <- detect_de_columns(df)$gene_id
-    if (length(u) > 1 && length(u) <= 500 && !is.na(id) && anyDuplicated(df[[id]])) return(list(type = "rows", labels = u, value = v))
+    v <- as.character(df[[i]]); v[!is.na(v) & trimws(v) %in% INPUT_NA] <- NA
+    u <- unique(v[!is.na(v)]); id <- detect_de_columns(df)$gene_id
+    blocks <- !is.na(id) && anyDuplicated(df[[id]]) > 0          # the same genes again for every comparison
+    # Filtered lists may share no gene. Then the labels have to look like names of comparisons: words or a few
+    # whole numbers, each with several genes. A cluster number per gene or a numeric contrast value is an annotation.
+    number <- length(u) > 0 && all(.is_num_text(u))
+    named <- keys[i] != "cluster" && length(u) <= nrow(df) / 2 && !(number && (length(u) > 20 || any(.to_num(u) %% 1 != 0)))
+    if (length(u) > 1 && length(u) <= 500 && mean(!is.na(v)) > 0.5 && (blocks || named || identical(de_tool(df), "seurat")))
+      return(list(type = "rows", labels = u, value = v))
   }
   if (!any(.norm_key(DE_SYNONYMS$log2FoldChange) %in% keys)) for (k in c("log2", "linear")) {
     h <- .affix_hits(keys, .AFFIX[[k]])
@@ -619,6 +645,30 @@ standardise_de_table <- function(df, overrides = list(), scale = "auto", reverse
   extra <- extra[!extra %in% colnames(out)]
   if (length(extra) > 0) out <- cbind(out, df[, extra, drop = FALSE])
 
+  # Normalize a limma t column, including the selected write.fit coefficient.
+  # A generic stat column can be an unsigned F or likelihood ratio, so only
+  # use it as signed when there is evidence of direction before reversal.
+  if (tool == "limma") {
+    coef <- sub("^coef", "", .norm_key(mapping$log2FoldChange))
+    candidates <- if (startsWith(.norm_key(mapping$log2FoldChange), "coef"))
+      c(paste0("t", coef), "t") else "t"
+    ti <- match(candidates, .norm_key(colnames(out)))
+    ti <- ti[!is.na(ti)][1]
+    if (!is.na(ti)) {
+      out$stat <- .to_num(out[[ti]])
+      attr(out, "signed_stat") <- TRUE
+      if (isTRUE(reverse)) out[[ti]] <- -out$stat
+    }
+  }
+  if ("stat" %in% names(out)) {
+    out$stat <- .to_num(out$stat)
+    if (isTRUE(attr(out, "signed_stat")) || isTRUE(attr(df, "signed_stat")) ||
+        any(out$stat < 0, na.rm = TRUE)) {
+      if (isTRUE(reverse)) out$stat <- -out$stat
+      attr(out, "signed_stat") <- TRUE
+    }
+  }
+
   # "ENSG00000075624|ACTB" (StringTie) holds the id and the symbol.
   sp <- .split_piped_ids(out$gene_id)
   if (!is.null(sp)) { out$gene_id <- sp$gene_id; fill <- is.na(out$gene_name); out$gene_name[fill] <- sp$gene_name[fill] }
@@ -723,7 +773,7 @@ clean_sample_names <- function(x) {
 #' @return list(matrix, annotation = data.frame(gene_id, gene_name) or NULL, id_column, lengths = named
 #'   numeric or NULL, notes, source = name of the one-sample layout or NULL)
 read_matrix_auto <- function(path, what = "counts", strand = "auto") {
-  df <- read_table_auto(path)
+  df <- read_table_auto(path, matrix_input = TRUE)
   notes <- attr(df, "input_notes"); headerless <- isTRUE(attr(df, "headerless"))
   keys <- .norm_key(colnames(df))
   bad <- names(.NOT_COUNTS)[vapply(.NOT_COUNTS, function(k) all(k %in% keys) && (length(k) > 1 || "Assigned" %in% df[[1]]), logical(1))]
@@ -737,7 +787,7 @@ read_matrix_auto <- function(path, what = "counts", strand = "auto") {
     if (ncol(df) == 4 && any(df[[1]] == "N_unmapped")) {
       one <- "STAR ReadsPerGene.out.tab"; id <- 1L; cand <- 2:4
     } else if (ncol(df) == 2) { one <- "two columns without a header (HTSeq)"; id <- 1L; cols <- 2L }
-    else { id <- 1L; cols <- which(vapply(df, num_col, logical(1)))[-1]; if (is.numeric(df[[1]])) cols <- setdiff(seq_along(df)[-1], which(!vapply(df, num_col, logical(1))))
+    else { id <- 1L; cols <- setdiff(which(vapply(df, num_col, logical(1))), id)
            notes <- c(notes, "The table has no header, so the samples are called V2, V3, ... Add a first line with the sample names.") }
   } else if (what == "counts") {
     hit <- vapply(.ONE_SAMPLE, function(l) all(l$need %in% keys) && !any(l$not %in% keys), logical(1))

@@ -467,8 +467,8 @@ write.csv(assay(rse, "counts"), "counts.csv")
 
 ```csv
 sample,condition,donor
-D1_mock,mock,D1
-D1_stim,stim,D1
+D1_naive,naive,D1
+D1_IFNg,IFNg,D1
 ```
 
 One row per sample. The sample names have to match the column names of the count matrix. The names go in the first column, or in a column called `sample`. The app looks for a grouping column called `condition`, `group`, `treatment`, `genotype` or similar. Any other columns, such as `donor`, `batch` or `sex`, can be used to colour the PCA and annotate the heatmap.
@@ -489,19 +489,37 @@ If your table has only ids, add the `.gtf` or `.gtf.gz` your aligner used, or le
 
 A GTF also gives gene lengths for TPM and FPKM: the total length of each gene's exons with overlaps counted once, which is the length featureCounts reports. If you supply a gene lengths file, or your count file has the lengths (featureCounts, RSEM), the app uses those instead.
 
-### The bundled example
+### The examples
 
-The Data tab has a menu with one example in four layouts: DESeq2 results with gene symbols, and limma results with symbols, without symbols, and with only the significant genes. Use it to see how the app treats each kind of table.
+The examples come from three published studies and two simulations, so you can use them in teaching and figures. Please cite the study then; [its terms](../THIRD_PARTY_NOTICES.md) are listed too. Each example loads with its sample sheet, and on the Analysis tab with its design filled in, so you only press **Run analysis**.
 
-**Example files of every tool** on the same tab is something else: a zip with small results and count files from more than 30 programs. The files are in `data/example_files` too.
+| Tab | Example | What it shows |
+|---|---|---|
+| Data | Macrophages, IFN-gamma vs naive (DESeq2) | Results with counts, gene lengths and a VST matrix. The app opens with it. |
+| Data | The same comparison from limma; without gene symbols; only the significant genes | How the app treats each kind of table. Symbols and the tested genes then come from separate files. |
+| Data | Mouse mammary gland, lactating vs pregnant (edgeR) | Another organism, with NCBI gene ids |
+| Analysis | Macrophages: IFN-gamma vs naive, 5 donors | A paired design, `~ donor + condition` |
+| Analysis | Macrophages: IFN-gamma × Salmonella | An [interaction](#interactions): does IFN-gamma change the response to the bacteria? |
+| Analysis | Mouse mammary gland: 2 cell types × 3 stages | One model for six groups, for several comparisons or [custom contrasts](#custom-contrasts) |
+| Analysis | Macrophages: transcript expression, transcript usage | [DTE](#transcript-expression-dte) and [DTU](#transcript-usage-dtu) on the transcripts of 2,000 genes |
+| Analysis | Spike-ins with known answers (DTE, DTU) | How many true differences a method finds |
+| Analysis | Simulated interaction and time course | The gene names say what was planted. `KOonly_001`, for example, responds to the drug in the knockout only. |
 
-The Analysis tab offers the same example as counts, and two simulated ones: an interaction (two genotypes, two treatments) and a time course (two groups, five time points). They load with their design filled in. The gene names say what was planted. `KOonly_001`, for example, responds to the drug in the knockout only, so you can check that the analysis finds what it should.
+The macrophages of five donors were left untreated (naive), treated with IFN-gamma, infected with *Salmonella*, or both ([Alasoo et al. 2018](https://doi.org/10.1038/s41588-018-0046-7)). The mouse study compares luminal and basal cells of virgin, pregnant and lactating mice ([Fu et al. 2015](https://doi.org/10.1038/ncb3117)). The spike-ins are artificial RNAs that were added to two cell lines in known amounts ([Dong et al. 2023](https://doi.org/10.1038/s41592-023-02026-3)). [The README of the studies](../data/example_studies/README.md) describes every file and how it was made.
+
+The spike-ins let you check a method. The true value stands behind each name, and after the run the app counts how many of the true differences are significant, and how many of the transcripts without a difference are too. With the default settings, DESeq2 finds 61 of the 69 transcripts whose amounts differ, and wrongly calls 2 of the 55 whose amounts are equal. Run the example again with limma-voom or edgeR to compare them.
+
+<img src="../man/figures/app_spikein.png" width="80%" alt="MA plot of the spike-in transcripts, each labelled with its true log2 fold change">
+
+*The spike-in example in the MA plot. Each label gives the true log2 fold change, which you can compare with the measured one on the y axis.*
+
+**Example files of every tool** on the Data tab is something else: a zip with small results and count files from more than 30 programs, made from simulated data. The files are in `data/example_files` too.
 
 ## Running a differential expression analysis
 
 The Analysis tab goes from a count matrix to results in four steps.
 
-1. Upload raw counts, genes in rows and samples in columns. The sample names come from the column headers. Add a GTF or an id-to-symbol table if you want gene symbols. **Load the example** fills in demo counts and their design.
+1. Upload raw counts, genes in rows and samples in columns. The sample names come from the column headers. Add a GTF or an id-to-symbol table if you want gene symbols. **Load the example** fills in the counts and design of one of the [examples](#the-examples).
 2. Describe the samples. Untick any sample you want to leave out. Add factors such as condition, donor or batch, or numeric covariates.
 3. Set up the model. Choose the question first: compare groups, an [interaction](#interactions) or a [time course](#time-courses). Then choose the main variable and any covariates. The app shows the model formula, for example `~ donor + condition`. Add comparisons one at a time, or compare every level with a reference.
 4. Choose the method and its options in the sidebar, then press **Run analysis**.
@@ -533,7 +551,7 @@ Low counts are filtered the same way for all of them. You set a minimum count or
 
 DESeq2, limma and edgeR fit one model to all the samples you included and test every comparison against it. The results use the same column names whichever method you choose (`log2FoldChange`, `pvalue`, `padj`), plus the method's own columns.
 
-On the bundled example with the model `~ donor + condition`, the four methods agree closely on the strong interferon genes. IFIT1 has a log2 fold change of about 5 in all of them.
+On the macrophage example, the four methods agree closely on the strong interferon genes. IRF1, for example, has a log2 fold change of 5.6 in all of them. DESeq2, limma-voom and edgeR used the model `~ donor + condition`; EBSeq can't take the donor into account.
 
 ### Custom contrasts
 
@@ -574,7 +592,7 @@ The column `no_reads_in` in every results table names the empty group. If signif
 - shrink fold changes with ashr
 - use gene-length offsets, if per-sample lengths are loaded
 
-The DESeq2 table in the bundled example was made with these settings.
+The DESeq2 table of the macrophage example was made with these settings.
 
 ### Paired designs and blocking
 
@@ -751,7 +769,7 @@ You can save the design as two CSV files, one for the samples and one for the co
 
 The run record lists the samples, model, filter, settings, number of significant genes and package versions. You can use it when you write your methods section.
 
-The R script repeats the run with DESeq2, limma, edgeR, EBSeq or the DTU packages. It doesn't need DEGexplorer.
+The R script repeats the run with DESeq2, limma, edgeR, EBSeq or the DTU packages. It doesn't need DEGexplorer, but it does need the jsonlite package, which reads the saved numbers without rounding them.
 
 **Everything (zip)** contains the results of every comparison, the normalised matrices, the quality control figures, the counts and design, the run record and the script. To repeat the analysis, unzip it and run this inside the folder:
 
@@ -977,7 +995,9 @@ Tick the comparisons of your last run, or add results tables from elsewhere, and
 
 The dot plot shows the top sets of every comparison in all of them. The UpSet plots show which significant genes, or which enriched sets, the comparisons share. The zip file also holds a wide table with one column per comparison.
 
-<img src="../man/figures/app_compare.png" width="80%" alt="GSEA of two results tables side by side">
+<img src="../man/figures/app_compare.png" width="80%" alt="GSEA of three comparisons side by side">
+
+*The macrophage interaction example: the response to* Salmonella *in cells that were treated with IFN-gamma before (primed), in cells that were not, and the difference between the two.*
 
 A set that is significant in one comparison and not in another isn't proof of a difference between them. To test that, use an [interaction](#interactions).
 
@@ -1038,11 +1058,12 @@ A few details:
 
 ### Example tables
 
-`data/example_enrichment/` holds three GO tables you can import, or use as a template for your own. The README in that folder describes every column. The tables come from the bundled example: 202 significant genes (adjusted p ≤ 0.05 and |log2 fold change| ≥ 1) tested against all genes with an adjusted p-value. `SOURCE.txt` in the same folder gives the GO release.
+`data/example_enrichment/` holds three GO tables you can import, or use as a template for your own. The README in that folder describes every column. The tables come from the macrophage example: 2,861 significant genes (adjusted p ≤ 0.05 and |log2 fold change| ≥ 1) tested against all genes with an adjusted p-value. `SOURCE.txt` in the same folder gives the GO release.
 
 There is no KEGG example, because KEGG doesn't allow its data to be redistributed. You can make one on your own computer:
 
 ```sh
+Rscript data-raw/make_example_enrichment.R --bundled              # the GO tables of the example, offline
 Rscript data-raw/make_example_enrichment.R                        # GO tables, latest release
 Rscript data-raw/make_example_enrichment.R --release 2026-06-19   # a particular GO release
 Rscript data-raw/make_example_enrichment.R --evidence experimental # experimental evidence only
@@ -1101,7 +1122,7 @@ With raw counts loaded, the Data tab can calculate these matrices, show them, an
 | DESeq2 | median-of-ratios size factors (Anders & Huber 2010) | no |
 | edgeR TMM | trimmed mean of M-values (Robinson & Oshlack 2010) | no |
 
-There is a log2 version of each one, calculated as log2(value + 1). The app does these calculations itself, so you don't need DESeq2 or edgeR installed. On the bundled example, the DESeq2 values match DESeq2's own normalised counts exactly.
+There is a log2 version of each one, calculated as log2(value + 1). The app does these calculations itself, so you don't need DESeq2 or edgeR installed. On the macrophage example, the DESeq2 values match DESeq2's own normalised counts exactly.
 
 RSEM gives counts that aren't whole numbers. They are used as they are here, without rounding.
 
@@ -1172,6 +1193,7 @@ DEGexplorer/
 │   ├── analysis_server.R      # Analysis tab: logic
 │   ├── de_analysis.R          # DESeq2, limma-voom, edgeR and EBSeq
 │   ├── design_models.R        # interactions and time courses
+│   ├── examples.R             # the public example studies
 │   ├── transcripts.R          # reads Salmon, kallisto and RSEM output
 │   ├── dtu.R                  # transcript usage methods
 │   ├── de_qc.R                # quality control figures
@@ -1195,7 +1217,7 @@ DEGexplorer/
 │   ├── plots_enrichment.R     # gallery: figures
 │   ├── gene_report.R          # gene links and HTML report
 │   └── _disable_autoload.R    # keeps Shiny from loading R/ in the wrong order
-├── data/                      # example data, example files of all tools, the bundled GO release, help texts
+├── data/                      # example studies, example files of all tools, the bundled GO release, help texts
 ├── deploy/, Dockerfile        # running the app on a server
 ├── data-raw/                  # scripts that rebuild the example data
 ├── docs/                      # this guide and the project web page

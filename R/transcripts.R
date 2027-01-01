@@ -62,7 +62,7 @@ is_transcript_table <- function(path) {
 #' @return list(matrix, tx2gene) with tx2gene = data.frame(transcript_id, gene_id,
 #'   gene_name, transcript_name) or NULL when the file carries no gene column
 read_transcript_matrix <- function(path) {
-  df <- read_table_auto(path)
+  df <- read_table_auto(path, matrix_input = TRUE)
   key <- tolower(gsub("[^A-Za-z0-9_]", "", colnames(df)))
   num <- vapply(df, function(x) is.numeric(x) || all(suppressWarnings(!is.na(as.numeric(x[!is.na(x)])))), logical(1))
   id_i <- .tx_id_column(df, key, num)

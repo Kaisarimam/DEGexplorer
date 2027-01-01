@@ -41,7 +41,7 @@ jobs:
         run: |
           Rscript -e 'for (f in c(list.files("R", full.names = TRUE), "app.R")) { invisible(parse(f)); cat("OK", f, "\n") }'
 
-      - name: Smoke-test the analysis functions on the bundled example
+      - name: Test the analysis functions, the file formats and the public examples
         run: Rscript tests/smoke_test.R
 
       - name: Build the Shiny app object

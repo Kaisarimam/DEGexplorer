@@ -8,7 +8,7 @@
 
 analysis_server <- function(input, output, session, rv, reset_enrichment) {
 
-  av <- reactiveValues(
+  initial_analysis <- list(
     counts = NULL, counts_ann = NULL, annot = NULL, source = "",
     len_file = NULL, len_gtf = NULL, len_label = "",
     sheet = NULL, types = list(), contrasts = empty_contrasts(),
@@ -21,8 +21,21 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     overdisp = NULL, quant_note = NULL, ngvec = NULL,
     # Salmon / kallisto / RSEM output as read, so that it can be used for genes and for transcripts
     quant = NULL, quant_as = "", quant_genes = NULL, include = NULL,
-    count_notes = NULL, strand_used = "auto", strands = NULL                # what was changed in the count files; STAR / GDC files with three count columns
+    count_notes = NULL, truth = NULL,                                       # truth = known concentrations of the spike-in example
+    strand_used = "auto", strands = NULL                # what was changed in the count files; STAR / GDC files with three count columns
   )
+  av <- do.call(reactiveValues, initial_analysis)
+  observeEvent(input$reset_all, {
+    for (nm in names(initial_analysis)) av[[nm]] <- initial_analysis[[nm]]
+    pending_design(NULL)
+    pending_covars(NULL)
+    updateSelectInput(session, "a_explore_cmp", choices = character(0))
+    for (id in c("a_qc_colour", "a_qc_shape", "a_qc_cmps"))
+      updateSelectInput(session, id, choices = character(0))
+    for (id in c("a_profile_genes", "a_usage_gene"))
+      updateSelectizeInput(session, id, choices = character(0), selected = character(0), server = TRUE)
+    updateCheckboxGroupInput(session, "a_include", choices = character(0))
+  }, ignoreInit = TRUE)
   level <- reactive(input$a_level %||% "gene")
   tx_level <- reactive(level() %in% c("transcript", "dtu"))
 
@@ -63,7 +76,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     av$counts <- m; av$counts_ann <- ann; av$source <- label
     av$len_file <- NULL   # a lengths file belongs to its own matrix; a GTF still applies
     av$overdisp <- NULL; av$quant_note <- NULL; av$ngvec <- NULL; av$tx_counts <- NULL
-    av$quant_genes <- NULL; av$include <- NULL; av$count_notes <- NULL; av$strands <- NULL
+    av$quant_genes <- NULL; av$include <- NULL; av$count_notes <- NULL; av$strands <- NULL; av$truth <- NULL
     if (keep && identical(av$sheet$sample, colnames(m))) { av$include <- isolate(input$a_include); return(invisible()) }
     av$quant <- NULL; av$quant_as <- ""
     av$sheet <- design_scaffold(colnames(m)); av$types <- list()
@@ -129,8 +142,8 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
 
   #' Make the count matrix from the quantifications: transcripts, or their sums per gene.
   #' @param keep keep the design (another analysis level or another map for the same samples)
-  use_quant <- function(q, keep = FALSE) {
-    if (tx_level()) {
+  use_quant <- function(q, keep = FALSE, transcripts = tx_level()) {
+    if (transcripts) {
       set_counts(q$counts, quant_label(q), keep = keep)
       av$len_file <- q$lengths; av$overdisp <- q$overdispersion; av$quant_note <- q$note
       av$tx_counts <- q$tx2gene; av$quant <- q; av$quant_as <- "transcript"
@@ -281,53 +294,35 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     NULL
   }
 
+  # The public studies and simulations of R/examples.R, each with its sample sheet and design.
   observeEvent(input$a_use_example, {
-    kind <- input$a_example %||% "paired"
-    if (kind != "paired") {
-      x <- simulate_design_example(kind)
-      set_counts(x$counts, sprintf("simulated %s example", if (kind == "interaction") "interaction" else "time-course"))
-      av$sheet <- x$sheet; av$types <- x$types
-      if (identical(level(), "dtu") || identical(level(), "transcript")) updateRadioButtons(session, "a_level", selected = "gene")
-      if (!(input$a_engine %||% "deseq2") %in% c("deseq2", "limma", "edger")) updateSelectInput(session, "a_engine", selected = "deseq2")
-      pending_design(if (kind == "interaction") list(type = "interaction", main = "treatment", modifier = "genotype") else
-        list(type = "timecourse", time = "time", group = "group", df = 3))
-      updateRadioButtons(session, "a_design", selected = kind)
-      sp <- if (kind == "interaction") list(type = kind, main = "treatment", modifier = "genotype") else list(type = kind, main = "group", time = "time", df = 3)
-      cn <- if (kind == "interaction") rbind(model_contrast("interaction", sp, "drug", "control", "KO", "WT"), model_contrast("within", sp, "drug", "control", "WT"),
-                                             model_contrast("within", sp, "drug", "control", "KO"))
-            else rbind(model_contrast("profile", sp, "treated", "control"), model_contrast("any", sp, "treated", "control"),
-                       model_contrast("time", sp, level = "control"), model_contrast("time", sp, level = "treated"))
-      m <- av$model_contrasts; m[[kind]] <- cn; av$model_contrasts <- m
-      if (kind == "interaction") updateSelectInput(session, "a_main", choices = c("genotype", "treatment"), selected = "treatment")
-      showNotification("Simulated example loaded with its design. Gene names say what was planted, for example KOonly_001. Press Run analysis.", type = "message", duration = 10)
-      return()
+    ex <- withProgress(message = "Loading the example", value = 0.4, tryCatch(design_example(input$a_example %||% "paired"), error = function(e) e))
+    if (inherits(ex, "error")) { showNotification(paste("Could not load the example:", conditionMessage(ex)), type = "error", duration = 12); return() }
+    for (k in c("tx_file", "tx_gtf", "gtf_path", "annot", "len_gtf")) av[[k]] <- NULL       # annotation of an earlier study
+    av$len_label <- ""; pending_design(NULL); pending_covars(NULL)
+    if (!is.null(ex$quant)) { use_quant(ex$quant, transcripts = TRUE); av$source <- ex$label } else {
+      set_counts(ex$counts, ex$label, ex$annotation)
+      av$len_file <- ex$lengths; av$tx_counts <- ex$tx2gene; av$truth <- ex$truth
     }
-    r <- tryCatch({
-      load_counts(app_file("data", "example_rsem_gene_counts.tsv.gz"),
-                  "bundled example (6 samples, RSEM counts)", gene_level = TRUE)
-      updateRadioButtons(session, "a_level", selected = "gene")
-      av$len_file <- read_matrix_auto(app_file("data", "example_rsem_gene_lengths.tsv.gz"))$matrix
-      meta <- read_sample_metadata(app_file("data", "example_samplesheet.csv"))
-      sh <- av$sheet
-      for (v in setdiff(colnames(meta), "sample")) {
-        sh[[v]] <- as.character(meta[[v]][match(sh$sample, meta$sample)])
-        sh[[v]][is.na(sh[[v]])] <- ""
-        av$types[[v]] <- "factor"
-      }
-      av$sheet <- sh
-      if ("condition" %in% colnames(sh)) {
-        lv <- sort(unique(sh$condition[nzchar(sh$condition)]))
-        ref <- default_reference(lv)
-        tg <- setdiff(lv, ref)
-        if (length(tg)) av$contrasts <- data.frame(
-          id = contrast_id("condition", tg, ref), variable = "condition",
-          reference = ref, target = tg, stringsAsFactors = FALSE)
-        if ("donor" %in% colnames(sh)) pending_covars("donor")   # the example is paired by donor
-        updateRadioButtons(session, "a_design", selected = "groups")
-      }
-      NULL
-    }, error = function(e) conditionMessage(e))
-    if (!is.null(r)) showNotification(paste("Could not load the example:", r), type = "error", duration = 12)
+    sh <- ex$sheet[match(av$sheet$sample, ex$sheet$sample), , drop = FALSE]; rownames(sh) <- NULL
+    av$sheet <- sh; av$types <- stats::setNames(as.list(rep("factor", ncol(sh) - 1)), names(sh)[-1])
+    updateRadioButtons(session, "a_level", selected = ex$level)
+    fits <- if (ex$level == "dtu") unname(DTU_ENGINES) else if (!is.null(ex$design)) c("deseq2", "limma", "edger") else unname(DE_ENGINES)
+    if (!(input$a_engine %||% "deseq2") %in% fits) updateSelectInput(session, "a_engine", selected = fits[1])
+    if (ex$level != "dtu") updateCheckboxInput(session, "a_length_offset", value = !is.null(dim(av$len_file)))
+    if (!is.null(ex$organism)) updateSelectInput(session, "organism", selected = ex$organism)
+    if (is.null(ex$design)) {
+      av$contrasts <- ex$contrasts
+      updateRadioButtons(session, "a_design", selected = "groups")
+      updateSelectInput(session, "a_main", choices = names(av$types), selected = ex$main)
+    } else {
+      pending_design(ex$design)
+      m <- av$model_contrasts; m[[ex$design$type]] <- ex$contrasts; av$model_contrasts <- m
+      updateRadioButtons(session, "a_design", selected = ex$design$type)
+      if (!is.null(ex$design$main)) updateSelectInput(session, "a_main", choices = names(av$types), selected = ex$design$main)
+    }
+    if (!is.null(ex$covariates)) pending_covars(ex$covariates)
+    showNotification(ex$note %||% paste0(ex$label, ". The design is filled in. Press Run analysis."), type = "message", duration = 12)
   })
 
   gene_annotation <- reactive({
@@ -340,7 +335,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
   output$a_counts_note <- renderUI({
     if (is.null(av$counts)) return(div(class = "note-warn", if (identical(av$quant_as, "waiting"))
       "The quantifications are read, but there are no gene counts yet, because the transcript-to-gene map is missing or does not match." else
-      "Upload a raw count matrix, or use the bundled example."))
+      "Upload a raw count matrix, or load one of the examples."))
     if (tx_level()) {
       t2g <- merge_tx2gene(rownames(av$counts), av$tx_file, av$tx_counts, av$tx_gtf)
       n_map <- sum(!is.na(t2g$gene_id))
@@ -931,6 +926,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
     len <- lengths_for_explorer()
     msg <- if (is.null(len)) "No gene lengths loaded: load a lengths file such as rsem.merged.gene_lengths.tsv." else
       if (is.null(dim(len))) "The loaded lengths are one per gene (from a GTF); offsets need sample-specific lengths (RSEM / Salmon) and would have no effect." else
+      if (tx_level()) sprintf("Effective lengths loaded for %s transcripts.", format(nrow(len), big.mark = ",")) else
       sprintf("Sample-specific lengths loaded (%s genes). Corrects for differences in transcript usage between samples.",
               format(nrow(len), big.mark = ","))
     if (!isTRUE(input$a_length_offset) && !is.null(dim(len))) return(helpText(style = "font-size:.82em", msg))
@@ -1107,6 +1103,7 @@ analysis_server <- function(input, output, session, rv, reset_enrichment) {
               if (isTRUE(res$level %in% c("transcript", "dtu"))) "transcripts" else "genes",
               res$transform_label),
       if (!is.null(av$explored)) div(strong("In the Explorer now: "), av$explored),
+      if (!is.null(known <- spikein_check(res, av$truth, input$padj_cutoff %||% 0.05))) div(strong("Accuracy: "), known),
       if (length(res$notes)) tags$ul(style = "margin:6px 0 0 0", lapply(res$notes, tags$li))))
   })
 

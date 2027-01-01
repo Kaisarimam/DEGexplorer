@@ -840,7 +840,8 @@ dtu_reproduce_script <- function(res) {
       paste0("  library(", pkgs, ")"),
       "})",
       "",
-      "counts <- as.matrix(read.delim(\"counts.tsv\", row.names = 1, check.names = FALSE))",
+      .replay_reader_code(),
+      "counts <- read_input(\"counts.tsv\")",
       "sheet <- read.csv(\"samplesheet.csv\", colClasses = \"character\", check.names = FALSE)",
       "contrasts <- read.csv(\"contrasts.csv\", colClasses = \"character\")",
       sprintf("main <- %s", .dq(main)),
@@ -857,10 +858,10 @@ dtu_reproduce_script <- function(res) {
       "tx2gene <- read.delim(\"tx2gene.tsv\", colClasses = \"character\", check.names = FALSE)",
       "gene <- tx2gene$gene_id[match(rownames(counts), tx2gene$transcript_id)]",
       if (!is.null(res$dtu_lengths)) c(
-        "lengths <- as.matrix(read.delim(\"lengths.tsv\", row.names = 1, check.names = FALSE))",
+        "lengths <- read_input(\"lengths.tsv\")",
         "lengths <- lengths[rownames(counts), colnames(counts)]") else "lengths <- NULL",
       if (isTRUE(res$divided)) c(
-        "odt <- read.delim(\"overdispersion.tsv\", colClasses = c(\"character\", \"numeric\"))",
+        "odt <- read_input(\"overdispersion.tsv\", as_matrix = FALSE)",
         "od <- setNames(odt$overdispersion, odt$transcript_id)") else "od <- NULL",
       "", "# ---- the app's DTU functions --------------------------------------------------")
   for (f in DTU_CORE_FUNS) {

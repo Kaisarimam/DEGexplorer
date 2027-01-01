@@ -127,6 +127,7 @@ app_ui <- function() {
       details summary{cursor:pointer;color:#2c3e50;outline:none}
       .ctl-block{padding-top:8px}
       .shiny-notification{font-size:.92em}
+      .shiny-notification,.checkbox label,.radio label{overflow-wrap:anywhere}
       .note-ok{color:#1d6f42;background:#eaf6ef;border-left:4px solid #4caf82;padding:8px 12px;margin:8px 0;border-radius:3px}
       .note-warn{color:#8a6d3b;background:#fcf8e3;border-left:4px solid #dcc27a;padding:8px 12px;margin:8px 0;border-radius:3px}
       .note-err{color:#a4372a;background:#fdecea;border-left:4px solid #e0796b;padding:8px 12px;margin:8px 0;border-radius:3px}
@@ -389,8 +390,8 @@ app_ui <- function() {
             tags$details(tags$summary(tags$strong("Example files")),
               div(class = "ctl-block",
                 helpText(HTML(paste0(
-                  "Three tables in the import layout, computed from this app's own demo ",
-                  "data (the bundled example's DESeq2 results): <code>go.BP.all.csv</code>, ",
+                  "Three tables in the import layout, with the GO terms of the macrophage ",
+                  "example (IFN-gamma against naive): <code>go.BP.all.csv</code>, ",
                   "<code>go.CC.all.csv</code> and <code>go.MF.all.csv</code>. Download them as a template, or import ",
                   "them directly to try the figures."))),
                 downloadButton("x_dl_demo", "Download example files (.zip)", class = "btn-block"),
@@ -497,7 +498,7 @@ app_ui <- function() {
 
         conditionalPanel("input.tabs == 'data'",
           h4("Data", class = "section"),
-          helpText("Load your own study, or explore the bundled example."),
+          helpText("Load your own study, or one of the public examples."),
           helpText("Starting from raw counts? The Analysis tab runs the differential expression here."))
       ),
 
@@ -549,10 +550,10 @@ app_ui <- function() {
                 h4("4. Load"),
                 actionButton("apply_upload", "Load uploaded files", class = "btn-primary btn-block"),
                 tags$hr(),
-                selectInput("example_choice", "Bundled example (stim vs mock, 3 donors)",
+                selectInput("example_choice", "Public example",
                             choices = EXAMPLE_DATASETS, selected = "deseq2"),
-                actionButton("load_example", "Load bundled example", class = "btn-block"),
-                helpText("The limma entries are the same comparison with gene symbols, without them, and with the significant genes only, so you can see how the app treats each kind of table."),
+                actionButton("load_example", "Load example", class = "btn-block"),
+                helpText("Human macrophages (Alasoo et al. 2018) and mouse mammary gland (Fu et al. 2015). The limma entries are the macrophage comparison again, without gene symbols or with the significant genes only, so you can see how the app treats each kind of table. The Analysis tab has more examples, also for transcripts."),
                 downloadButton("dl_example_files", "Example files of every tool (.zip)", class = "btn-block"),
                 helpText("Small results and count files from more than 30 programs, to compare with yours."),
                 actionButton("reset_all", "Clear everything", class = "btn-block"),

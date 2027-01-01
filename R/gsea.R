@@ -35,7 +35,8 @@ gsea_missing_packages <- function(database, organism = NULL) {
 #' @return list(scores = named numeric (table gene ids), label, note)
 gsea_ranking <- function(de, by = "auto") {
   stat <- if ("stat" %in% colnames(de)) suppressWarnings(as.numeric(de$stat)) else rep(NA_real_, nrow(de))
-  signed <- any(stat < 0, na.rm = TRUE) && mean(!is.na(stat)) > 0.5
+  signed <- (isTRUE(attr(de, "signed_stat")) || any(stat < 0, na.rm = TRUE)) &&
+    mean(is.finite(stat)) > 0.5
   note <- NULL
   if (by == "auto") by <- if (signed) "stat" else "signed_p"
   if (by == "stat" && !signed) {

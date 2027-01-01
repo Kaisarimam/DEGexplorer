@@ -242,8 +242,8 @@ import_enrichment_files <- function(paths, names = basename(paths), hint = "auto
   list(tables = tables[intersect(GALLERY_DATABASES, names(tables))], notes = notes)
 }
 
-#' The demo tables shipped for the import option (data/example_enrichment/).
-#' They are computed from the app's own bundled demo data -- see
+#' The example tables of the import option (data/example_enrichment/).
+#' They are computed from the macrophage example -- see
 #' data-raw/make_example_enrichment.R -- and are ordinary files in the import
 #' layout, so they double as a template for your own.
 example_enrichment_files <- function(dir) {
