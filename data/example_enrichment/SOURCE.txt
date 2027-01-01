@@ -1,0 +1,25 @@
+Provenance of the example enrichment tables in this folder
+===========================================================
+Built on:               2027-01-01
+Built by:               data-raw/make_example_enrichment.R --bundled
+
+Gene Ontology
+  release:              data/go_release, the one that comes with the app
+  ontology:             go-basic.obo, data-version releases/2026-07-26
+  annotations:          HUMAN-uniprot.gaf.gz, UniProt, date-generated 2026-07-28 19:42
+  evidence codes:       all (IEA and IBA included); NOT-qualified annotations dropped
+  propagated over:      is_a, part_of
+
+KEGG
+  not included: KEGG data are not redistributed with DEGexplorer (KEGG licence); run with --kegg to build pathway.all.csv locally
+
+Example study
+  data/example_studies/macrophage_IFNg_vs_naive_DESeq2.tsv.gz:
+  2861 DEGs (adj. P <= 0.05, |log2FC| >= 1),
+  of which 2857 carry a gene symbol; 18924 background genes. Genes are matched
+  to annotations by symbol.
+
+Tables
+  go.BP.all.csv     4719 terms, 1248 with p < 0.05,  747 with adj. P < 0.05
+  go.CC.all.csv      641 terms,   82 with p < 0.05,   31 with adj. P < 0.05
+  go.MF.all.csv     1025 terms,  163 with p < 0.05,   62 with adj. P < 0.05

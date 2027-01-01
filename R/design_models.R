@@ -604,10 +604,6 @@ validate_model_design <- function(sheet, included, spec, types, contrasts) {
 
 # ---- simulated examples -------------------------------------------------------------------
 
-DESIGN_EXAMPLES <- c("Two groups, paired donors (bundled data)" = "paired",
-                     "Interaction: 2 genotypes \u00d7 2 treatments (simulated)" = "interaction",
-                     "Time course: 2 groups \u00d7 5 time points (simulated)" = "timecourse")
-
 #' Small simulated count matrices for trying the interaction and time-course designs.
 #' Negative binomial counts for 3,000 made-up genes; the gene names say what was planted
 #' ("KOonly_001" responds in the knockout only), so the result can be checked by eye.

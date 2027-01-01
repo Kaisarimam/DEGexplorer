@@ -264,10 +264,15 @@ enrichment_tabs_server <- function(input, output, session, rv, de_classified, ge
     out })
   cc_tables <- reactive({ run <- if (identical(rv$run$level, "dtu")) list() else rv$run_results; if (length(run)) { an <- rv$gene_ann; run <- lapply(run, function(d) { s <- standardise_de_table(d)$data; if (is.null(an)) s else apply_gene_annotation(s, an)$data }) }
     c(run, if (!length(run) && !is.null(rv$de)) stats::setNames(list(rv$de), "Loaded table"), extra()) })
-  observe({ n <- names(cc_tables()); updateCheckboxGroupInput(session, "cc_cmps", choices = n, selected = n) })
+  observe({ n <- names(cc_tables())      # a long name may break after an underscore
+    updateCheckboxGroupInput(session, "cc_cmps", choiceNames = lapply(n, function(s) HTML(gsub("_", "_<wbr>", htmltools::htmlEscape(s), fixed = TRUE))), choiceValues = as.list(n), selected = n) })
   output$cc_note <- renderUI({ x <- rv$compare; miss <- term_set_missing_packages(input$cc_database %||% "HALLMARK", organism())
     tagList(need_note(miss), if (is.null(x)) div(class = "note-warn", if (length(cc_tables()) < 2) "Run an analysis with at least two comparisons, or add results tables in the sidebar." else tagList("Press ", strong("Compare", .noWS = "outside"), " to test every ticked comparison.")) else
-      div(class = "note-ok", sprintf("%s in %d comparisons: %d sets reach adjusted p \u2264 %g in at least one.", database_label(x$database), nlevels(x$table$Comparison), length(unique(x$table$ID[x$table$p.adjust <= num("cc_cutoff", .05)])), num("cc_cutoff", .05)), notes(c(x$notes, paste("Database:", x$version))))) })
+      div(class = if (nlevels(x$table$Comparison) < length(x$tables)) "note-warn" else "note-ok",
+          sprintf("%s returned results for %d of %d comparisons. %d sets reach adjusted p \u2264 %g in at least one.",
+                  database_label(x$database), nlevels(x$table$Comparison), length(x$tables),
+                  length(unique(x$table$ID[x$table$p.adjust <= num("cc_cutoff", .05)])), num("cc_cutoff", .05)),
+          notes(c(x$notes, paste("Database:", x$version))))) })
   observeEvent(input$cc_run, { t <- cc_tables()[input$cc_cmps %||% character(0)]
     r <- withProgress(message = "Comparing", value = 0, tryCatch(run_compare(t, input$cc_database, input$cc_method, num("padj_cutoff", .05), num("lfc_cutoff", 1), num("basemean_cutoff", 0), isTRUE(input$cc_split), NULL, input$cc_rank %||% "auto", num("cc_min", 10), num("cc_max", 500), input$cc_padj %||% "BH",
       if (is.null(rv$de)) NULL else enrichment_symbol_map(rv$de), organism(), rv$gmt, progress = function(f, d) setProgress(f, detail = d)), error = function(e) e))
@@ -297,6 +302,7 @@ enrichment_tabs_server <- function(input, output, session, rv, de_classified, ge
 
   # ---- gene ids ----
   id_res <- reactiveVal(NULL)
+  observeEvent(input$reset_all, id_res(NULL), ignoreInit = TRUE)
   observeEvent(input$id_degs, { req(rv$de); d <- de_classified(); updateTextAreaInput(session, "id_text", value = paste(enrichment_ids(rv$de, d$gene_id[d$status %in% c("Up", "Down")]), collapse = "\n")) })
   observeEvent(input$id_run, { x <- split_ids(input$id_text); if (!length(x)) return(showNotification("Paste some gene ids first.", type = "warning"))
     r <- tryCatch(if (identical(input$id_mode, "ids")) convert_gene_ids(x, organism(), input$id_from %||% "auto", input$id_to) else convert_orthologs(x, organism(), identical(input$id_mode, "to_human")), error = function(e) e)

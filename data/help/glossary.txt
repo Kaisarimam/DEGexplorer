@@ -1014,10 +1014,10 @@ i: d_var_name d_assign_var d_assign_value d_guess_var d_guess_sep d_guess_pos d_
 t: No sample sheet? Build one here
 
 @example | Example data | Data
-s: Small real data set for trying the app: activated against resting cells of three donors.
-d: The example has counts, gene lengths, a sample sheet and results from DESeq2 and limma. All tabs work with it.
-e: Load it, open the volcano plot, then run Hallmark enrichment: the interferon response comes first.
-w: Loading the example replaces the data you have loaded.
+s: Public studies for trying the app: human macrophages, mouse mammary gland, RNA spike-ins with known answers, and two simulations.
+d: The Data tab loads finished results with their counts and sample sheet. The Analysis tab loads raw counts with the design filled in, for genes and for transcripts.
+e: Load the macrophages, open the volcano plot, then run Hallmark enrichment on the up-regulated genes: the interferon gamma response comes first.
+w: Loading an example replaces the data you have loaded.
 i: example_choice a_example
 
 @resultstable | Table of results | Data
@@ -1264,7 +1264,7 @@ t: Sample distances
 @updown | Tested, up and down | Differential expression
 s: How many genes were tested, and how many pass your cutoffs in each direction.
 d: Up means higher in the target than in the reference. The counts change when you move the cutoffs.
-e: 17,759 tested, 113 up, 89 down.
+e: 18,956 tested, 1,533 up, 1,328 down.
 w: Do not compare two experiments by the number of significant genes. It depends strongly on the number of replicates.
 r: schurch2016 love2014
 t: Tested; Up; Down; NS

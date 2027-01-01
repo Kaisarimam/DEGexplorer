@@ -73,6 +73,18 @@ gallery_palette <- function(name = "classic", n = 3) {
   x
 }
 
+#' Names of comparisons as labels: long ones are broken into lines and never cut, because the names
+#' of one run often differ only at the end (drug_vs_control_in_WT, drug_vs_control_in_KO).
+.comparison_labels <- function(x, width = 26) {
+  vapply(as.character(x), function(s) {
+    if (nchar(s) <= width) return(s)
+    w <- regmatches(s, gregexpr("[^_ ]+[_ ]*|[_ ]+", s))[[1]]              # pieces with the separator behind them
+    w <- unlist(lapply(w, function(p) { i <- seq(1, nchar(p), width); substring(p, i, i + width - 1) }))
+    out <- w[1]; for (p in w[-1]) { n <- length(out); if (nchar(out[n]) + nchar(trimws(p)) <= width) out[n] <- paste0(out[n], p) else out <- c(out, p) }
+    paste(trimws(out), collapse = "\n")
+  }, "", USE.NAMES = FALSE)
+}
+
 #' Rendered width of strings, in inches. A throw-away null device is opened
 #' when none is active so this never leaves an Rplots.pdf behind.
 .text_inches <- function(labels, fontsize = 10, family = "", face = "plain") {

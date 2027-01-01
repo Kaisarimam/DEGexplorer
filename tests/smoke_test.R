@@ -1,5 +1,5 @@
 # =============================================================================
-# smoke_test.R -- end-to-end checks against the bundled example data.
+# smoke_test.R -- end-to-end checks against the public example studies.
 #
 #   Rscript tests/smoke_test.R        (from the repository root)
 #
@@ -15,7 +15,7 @@ root <- if (file.exists("app.R")) "." else ".."
 app_file <- function(...) file.path(root, ...)
 for (f in c("hosting.R", "help.R", "utils_io.R", "input_formats.R", "utils_normalise.R", "utils_theme.R", "utils_export.R", "organisms.R",
             "plots_de.R", "plots_qc.R", "enrichment.R", "gene_sets.R", "enrichment_tables.R",
-            "plots_enrichment.R", "gene_report.R", "design_models.R", "gsea.R", "gene_set_methods.R", "gene_set_export.R", "clusters.R", "interactive.R", "de_analysis.R",
+            "plots_enrichment.R", "gene_report.R", "design_models.R", "examples.R", "gsea.R", "gene_set_methods.R", "gene_set_export.R", "clusters.R", "interactive.R", "de_analysis.R",
             "annotation_sources.R", "transcripts.R", "dtu.R", "de_qc.R", "de_report.R", "gene_explorer.R")) {
   source(file.path(root, "R", f))
 }
@@ -34,15 +34,17 @@ d <- function(f) file.path(root, "data", f)
 
 # ---- 1. readers and format detection ---------------------------------------
 
-deseq_raw <- read_table_auto(d("example_deseq2_results.tsv.gz"))
-limma_raw <- read_table_auto(d("example_limma_results.tsv.gz"))
+study <- function(f) d(file.path("example_studies", f))      # human macrophages, IFN-gamma against naive, 5 donors
+deseq_raw <- read_table_auto(study("macrophage_IFNg_vs_naive_DESeq2.tsv.gz"))
+limma_raw <- read_table_auto(study("macrophage_IFNg_vs_naive_limma.tsv.gz"))
 
 check("DESeq2 file is recognised", guess_de_pipeline(deseq_raw) == "DESeq2")
 check("limma file is recognised", grepl("limma", guess_de_pipeline(limma_raw)))
 
 # result-table layouts (annotated, plain, DEGs only)
-plain_raw <- read_table_auto(d("example_limma_results_plain.tsv.gz"))
-filt_raw  <- read_table_auto(d("example_limma_results_filtered.tsv.gz"))
+as_file <- function(x) { f <- tempfile(fileext = ".tsv"); utils::write.table(x, f, sep = "\t", quote = FALSE, row.names = FALSE); f }
+plain_raw <- read_table_auto(as_file(example_results("limma_results")$de))
+filt_raw  <- read_table_auto(as_file(example_results("limma_filtered")$de))
 
 i_ann  <- describe_de_table(limma_raw, "x.limma.annotated.tsv")
 i_res  <- describe_de_table(plain_raw, "x.limma.results.tsv")
@@ -64,8 +66,8 @@ check("all three limma flavours share the statistics columns",
       identical(detect_de_columns(filt_raw)$padj, "adj.P.Val"))
 
 # annotation back-fill
-ann_map <- read_gene_annotation(d("example_limma_results.tsv.gz"))
-check("annotation map built", nrow(ann_map) > 20000 &&
+ann_map <- read_gene_annotation(study("macrophage_IFNg_vs_naive_limma.tsv.gz"))
+check("annotation map built", nrow(ann_map) == nrow(limma_raw) &&
       all(c("gene_id", "gene_name") %in% colnames(ann_map)))
 plain_std <- standardise_de_table(plain_raw)
 check("plain results have no symbols",
@@ -80,9 +82,9 @@ check("annotation never overwrites existing symbols",
 # enrichment background
 filt_std <- standardise_de_table(filt_raw)$data
 check("filtered table alone gives a tiny universe",
-      length(enrichment_universe(filt_std)) < 500)
+      length(enrichment_universe(filt_std)) == nrow(filt_raw) && nrow(filt_raw) < nrow(plain_raw) / 5)
 check("unfiltered file restores the universe",
-      length(enrichment_universe(filt_std, plain_raw$gene_id)) > 20000)
+      setequal(enrichment_universe(filt_std, plain_raw$gene_id), plain_raw$gene_id))
 check("count matrix is used as a fallback background",
       length(enrichment_universe(filt_std, NULL, paste0("G", 1:9000))) == 9000)
 
@@ -101,11 +103,10 @@ check("display_gene never empty", all(nzchar(de_d$data$display_gene)))
 
 # ---- 2. matrices ------------------------------------------------------------
 
-cnt <- read_matrix_auto(d("example_rsem_gene_counts.tsv.gz"))
-len <- read_matrix_auto(d("example_rsem_gene_lengths.tsv.gz"))
-meta <- read_sample_metadata(d("example_samplesheet.csv"))
+ex1 <- example_results("deseq2")
+cnt <- list(matrix = ex1$counts, annotation = ex1$counts_ann); len <- list(matrix = ex1$lengths); meta <- ex1$meta
 
-check("count matrix parsed", is.matrix(cnt$matrix) && ncol(cnt$matrix) == 6)
+check("count matrix parsed", is.matrix(cnt$matrix) && ncol(cnt$matrix) == 10)
 check("gene_name column captured separately", !is.null(cnt$annotation))
 check("length matrix aligns to counts",
       length(intersect(rownames(cnt$matrix), rownames(len$matrix))) > 20000)
@@ -157,7 +158,7 @@ labs <- head(sig$gene_id, 8)
 check("volcano builds", inherits(make_volcano(cls, label_ids = labs), "ggplot"))
 check("MA builds", inherits(make_ma(cls, label_ids = labs), "ggplot"))
 
-sdf <- group_mean_expression(fpkm, meta, "mock", "stim")
+sdf <- group_mean_expression(fpkm, meta, "naive", "IFNg")
 check("group means computed for every gene", nrow(sdf) == nrow(fpkm))
 check("scatter builds",
       inherits(make_expression_scatter(sdf, cls, label_ids = labs), "ggplot"))
@@ -172,17 +173,17 @@ check("scree plot builds", inherits(make_scree_plot(pca), "ggplot"))
 
 vst <- log2(cpm + 1)
 hm <- make_heatmap(head(sig$gene_id, 30), vst, meta, de_d$data,
-                   reference = "mock", cluster_cols = FALSE)
+                   reference = "naive", cluster_cols = FALSE)
 cond <- meta$condition[match(hm$samples, meta$sample)]
-n_ctrl <- sum(cond == "mock")
+n_ctrl <- sum(cond == "naive")
 check("heatmap plots the requested genes", hm$n_genes == 30)
-check("reference (mock) samples occupy the leftmost columns",
-      all(cond[seq_len(n_ctrl)] == "mock"))
-check("stim samples occupy the rightmost columns",
-      all(cond[(n_ctrl + 1):length(cond)] == "stim"))
+check("reference (control) samples occupy the leftmost columns",
+      all(cond[seq_len(n_ctrl)] == "naive"))
+check("IFNg samples occupy the rightmost columns",
+      all(cond[(n_ctrl + 1):length(cond)] == "IFNg"))
 
 hm_all <- make_heatmap(NULL, vst, meta, de_d$data, all_genes = TRUE,
-                       reference = "mock", max_genes = 500)
+                       reference = "naive", max_genes = 500)
 check("all-genes heatmap respects the row cap", hm_all$n_genes == 500)
 check("all-genes heatmap reports truncation", isTRUE(hm_all$truncated))
 check("all-genes mode includes non-significant genes",
@@ -256,7 +257,7 @@ writeLines(c("##gff-version 3", vapply(seq_len(60), function(i)
 check("plain GTF recognised by content", is_gtf_file(f_gtf))
 check("gzipped GTF recognised", is_gtf_file(f_gz))
 check("GFF3 recognised", is_gtf_file(f_gff))
-check("a TSV is not mistaken for a GTF", !is_gtf_file(d("example_limma_results.tsv.gz")))
+check("a TSV is not mistaken for a GTF", !is_gtf_file(study("macrophage_IFNg_vs_naive_limma.tsv.gz")))
 
 g <- read_gtf_annotation(f_gtf)
 check("GTF keeps one row per gene", nrow(g) == nrow(gtf_src))
@@ -506,14 +507,14 @@ unlink(c(bdir, bzip), recursive = TRUE)
 
 # ---- 12. differential expression in the app (Analysis tab) ------------------
 
-cnt_r <- read_matrix_auto(d("example_rsem_gene_counts.tsv.gz"))
-meta_ex <- read_sample_metadata(d("example_samplesheet.csv"))
+meta_ex <- meta[meta$donor %in% c("diku", "eiwy", "fikt"), ]    # three donors keep the models below fast
+cnt_r <- list(matrix = cnt$matrix[, meta_ex$sample], annotation = cnt$annotation)
 ss <- design_scaffold(colnames(cnt_r$matrix))
 for (v in c("condition", "donor")) ss[[v]] <- as.character(meta_ex[[v]][match(ss$sample, meta_ex$sample)])
 ty  <- list(condition = "factor", donor = "factor")
 inc <- ss$sample
-cons <- data.frame(id = contrast_id("condition", "stim", "mock"), variable = "condition",
-                   reference = "mock", target = "stim", stringsAsFactors = FALSE)
+cons <- data.frame(id = contrast_id("condition", "IFNg", "naive"), variable = "condition",
+                   reference = "naive", target = "IFNg", stringsAsFactors = FALSE)
 
 check("sample names split into the requested piece",
       identical(guess_from_names(c("A_x_1", "B_y_2"), "_", 2), c("x", "y")) &&
@@ -536,7 +537,7 @@ check("a sample with no value is caught", {
 check("a design with no comparisons is caught",
       any(grepl("comparison", validate_design(ss, inc, "condition", character(0), ty, cons[0, ])$errors)))
 check("a level missing from the included samples is caught", {
-  keep <- ss$sample[ss$condition == "stim"]
+  keep <- ss$sample[ss$condition == "IFNg"]
   any(grepl("only one level", validate_design(ss, keep, "condition", character(0), ty, cons)$errors)) })
 flt <- filter_counts(round(cnt_r$matrix[, inc]), 10, "group", group = ss$condition)
 check("smallest-group filtering requires 3 of the 6 samples (3 per group)",
@@ -628,7 +629,7 @@ if (requireNamespace("openxlsx", quietly = TRUE)) {
         identical(openxlsx::getSheetNames(wb), c("All genes", "Significant", "Up", "Down", "Thresholds")) &&
         nrow(openxlsx::read.xlsx(wb, "Up")) == sum(de_c$status == "Up"))
 }
-cnt_all <- read_matrix_auto(d("example_rsem_gene_counts.tsv.gz"))
+cnt_all <- cnt_r
 catg <- gene_catalog(rownames(cnt_all$matrix), de_c, NULL, cnt_all$annotation)
 check("the gene catalogue covers every matrix gene and every tested gene",
       all(rownames(cnt_all$matrix) %in% catg$gene_id) && all(de_c$gene_id %in% catg$gene_id))
@@ -638,17 +639,17 @@ ex_n <- normalise_counts(cnt_all$matrix, NULL, "deseq2")
 gtab <- gene_expression_table(catg, ex_n, meta_ex, de_c)
 check("the all-genes table has ids, symbols, stats, group means and every sample",
       nrow(gtab) == nrow(catg) &&
-      all(c("Gene ID", "Symbol", "log2 FC", "P value", "adj. P", "Status", "mean: mock", "mean: stim") %in% colnames(gtab)) &&
+      all(c("Gene ID", "Symbol", "log2 FC", "P value", "adj. P", "Status", "mean: naive", "mean: IFNg") %in% colnames(gtab)) &&
       all(colnames(ex_n) %in% colnames(gtab)))
 check("genes outside the DE results are marked 'Not tested'",
       all(gtab$Status[!gtab$`Gene ID` %in% de_c$gene_id] == "Not tested"))
-ifit1 <- catg$gene_id[match("IFIT1", catg$symbol)]
+cd74 <- catg$gene_id[match("CD74", catg$symbol)]
 check("group means match the samples", {
-  ctl <- meta_ex$sample[meta_ex$condition == "mock"]
-  isTRUE(all.equal(gtab$`mean: mock`[gtab$`Gene ID` == ifit1], round(mean(ex_n[ifit1, ctl]), 3)))
+  ctl <- meta_ex$sample[meta_ex$condition == "naive"]
+  isTRUE(all.equal(gtab$`mean: naive`[gtab$`Gene ID` == cd74], round(mean(ex_n[cd74, ctl]), 3)))
 })
 for (lay in c("samples", "groups")) check(paste("gene expression plot builds:", lay), {
-  p <- gene_bar_plot(ex_n, meta_ex, c(ifit1, catg$gene_id[match("MX1", catg$symbol)]), catg, de_c,
+  p <- gene_bar_plot(ex_n, meta_ex, c(cd74, catg$gene_id[match("MX1", catg$symbol)]), catg, de_c,
                      layout = lay, log_scale = lay == "groups")
   f <- tempfile(fileext = ".png"); export_plot(p, f, "png", 6, 4, 60); file.size(f) > 1000 })
 check("an unknown gene gives a clear message",
@@ -695,11 +696,11 @@ for (nm in names(engine_runs)) {
   check(paste(nm, "transformed matrix and size factors cover every sample"),
         identical(dim(rr$transformed), c(length(rr$kept), length(inc))) &&
         length(rr$qc$size_factors) == length(inc))
-  check(paste(nm, "finds DE genes in the stim-vs-mock demo"),
+  check(paste(nm, "finds DE genes in the IFNg-vs-naive demo"),
         sum(unlist(de_result_counts(r1, 0.05, 1)[c("up", "down")])) > 0)
-  check(paste(nm, "agrees with the direction of IFIT1 (up after treatment)"), {
-    i <- match(catg$gene_id[match("IFIT1", catg$symbol)], r1$gene_id)
-    is.na(i) || r1$log2FoldChange[i] > 2 })
+  check(paste(nm, "agrees with the direction of CD74 (up after treatment)"), {
+    i <- match(catg$gene_id[match("CD74", catg$symbol)], r1$gene_id)
+    !is.na(i) && r1$log2FoldChange[i] > 2 })
   check(paste(nm, "records engine label and package versions"),
         nzchar(rr$engine_label) && length(rr$versions) > 0)
   for (w in QC_PLOTS) {
@@ -733,7 +734,7 @@ if (is.null(de_engine_missing("limma"))) {
 
 # ---- 16. shrinkage, LRT, length offsets, run record, script, bundle, design files ----
 
-len_ex <- read_matrix_auto(d("example_rsem_gene_lengths.tsv.gz"))$matrix
+len_ex <- len$matrix[, meta_ex$sample]
 sub16 <- cnt_r$matrix[seq_len(min(4000, nrow(cnt_r$matrix))), ]
 check("length offsets need sample-specific lengths", {
   g <- rownames(sub16)[1:50]
@@ -752,8 +753,8 @@ check("a missing shrinkage package is reported before running", {
   o <- de_default_options(); o$shrink <- "apeglm"
   requireNamespace("apeglm", quietly = TRUE) || any(grepl("apeglm", engine_design_errors("deseq2", "donor", ty, o))) })
 
-cons16 <- rbind(cons, data.frame(id = "condition_mock_vs_stim", variable = "condition",
-                                 reference = "stim", target = "mock"))
+cons16 <- rbind(cons, data.frame(id = "condition_naive_vs_IFNg", variable = "condition",
+                                 reference = "IFNg", target = "naive"))
 if (HAS_DESEQ2) {
   base16 <- run_de_analysis(sub16, ss, inc, "condition", "donor", ty, cons, "deseq2")
   for (sh in c("normal", "ashr", "apeglm")) {
@@ -771,13 +772,13 @@ if (HAS_DESEQ2) {
         cor(x$log2FoldChange, -y$log2FoldChange[match(x$gene_id, y$gene_id)], use = "c") > 0.99 })
     } else {
       # apeglm is not symmetric (its estimate for low-count genes depends on the base level),
-      # so check the reversed comparison against a fresh fit with 'stim' as the base level.
+      # so check the reversed comparison against a fresh fit with 'IFNg' as the base level.
       check("apeglm on a reversed comparison matches a fresh DESeq2 fit with that base level", {
         y <- r16$results[[2]]
-        cdf <- data.frame(row.names = inc, donor = factor(ss$donor), condition = relevel(factor(ss$condition), "stim"))
+        cdf <- data.frame(row.names = inc, donor = factor(ss$donor), condition = relevel(factor(ss$condition), "IFNg"))
         kk <- y$gene_id
         f2 <- suppressMessages(DESeq2::DESeq(DESeq2::DESeqDataSetFromMatrix(round(sub16[kk, inc]), cdf, ~ donor + condition), quiet = TRUE))
-        s2 <- suppressMessages(DESeq2::lfcShrink(f2, coef = "condition_mock_vs_stim", type = "apeglm", quiet = TRUE))
+        s2 <- suppressMessages(DESeq2::lfcShrink(f2, coef = "condition_naive_vs_IFNg", type = "apeglm", quiet = TRUE))
         cor(y$log2FoldChange, s2[kk, "log2FoldChange"], use = "c") > 0.9999 })
       check("apeglm runs carry a note about asymmetry", any(grepl("not symmetric", r16$notes)))
     }
@@ -793,7 +794,7 @@ if (HAS_DESEQ2) {
         length(off16$qc$size_factors) == length(inc))
   check("the run record lists samples, comparisons, settings and versions", {
     rec <- de_run_record(off16)
-    any(grepl("^## Samples", rec)) && any(grepl("condition_stim_vs_mock", rec)) &&
+    any(grepl("^## Samples", rec)) && any(grepl("condition_IFNg_vs_naive", rec)) &&
       any(grepl("Gene-length offsets \\| yes", rec)) && any(grepl("DESeq2", rec)) })
 }
 if (is.null(de_engine_missing("edger"))) {
@@ -839,9 +840,9 @@ for (eng in names(repro_cfgs)) {
 # A main variable with a third level: each EBSeq comparison tests its own two groups,
 # and genes it cannot test there (e.g. all-zero in those samples) come back as NA.
 if (is.null(de_engine_missing("ebseq"))) {
-  ss3 <- ss; ss3$condition <- c("mock", "stim", "mock", "stim", "high", "high")
-  cons3 <- rbind(cons, data.frame(id = "condition_high_vs_mock", variable = "condition",
-                                  reference = "mock", target = "high"))
+  ss3 <- ss; ss3$condition <- c("naive", "IFNg", "naive", "IFNg", "high", "high")
+  cons3 <- rbind(cons, data.frame(id = "condition_high_vs_control", variable = "condition",
+                                  reference = "naive", target = "high"))
   r3 <- tryCatch(run_de_analysis(sub16, ss3, inc, "condition", character(0),
                                  list(condition = "factor"), cons3, "ebseq", list(ebseq_maxround = 3)),
                  error = function(e) e)
@@ -864,8 +865,8 @@ check("a saved design reads back: sample sheet and contrasts", {
     identical(c1$contrasts$id, cons16$id) && identical(c1$blocking, "donor") })
 check("a contrasts file without ids gets automatic names", {
   f <- tempfile(fileext = ".csv")
-  utils::write.csv(data.frame(variable = "condition", reference = "mock", target = "stim"), f, row.names = FALSE)
-  identical(read_design_contrasts(f)$contrasts$id, "condition_stim_vs_mock") })
+  utils::write.csv(data.frame(variable = "condition", reference = "naive", target = "IFNg"), f, row.names = FALSE)
+  identical(read_design_contrasts(f)$contrasts$id, "condition_IFNg_vs_naive") })
 check("a sample sheet that matches no sample is refused", {
   f <- tempfile(fileext = ".csv"); utils::write.csv(data.frame(sample = "x", condition = "a"), f, row.names = FALSE)
   inherits(tryCatch(read_design_samplesheet(f, inc), error = function(e) e), "error") })
@@ -989,8 +990,8 @@ for (eng in c("deseq2", "limma", "edger", "ebseq")) {
         identical(d1$parent_gene_id, tx_map$gene_id[match(d1$gene_id, tx_map$transcript_id)]))
   if (eng %in% c("limma", "edger"))
     check(paste(eng, "analyses counts divided by their overdispersion, unrounded"),
-          isTRUE(r$divided) && any(r$counts != round(r$counts)) &&
-          isTRUE(all.equal(r$counts[1, ], q_tx$counts[rownames(r$counts)[1], inc] / q_tx$overdispersion[rownames(r$counts)[1]])))
+          isTRUE(r$divided) && identical(colnames(r$counts), ss_tx$sample) && any(r$counts != round(r$counts)) &&
+          isTRUE(all.equal(r$counts[1, ], q_tx$counts[rownames(r$counts)[1], ss_tx$sample] / q_tx$overdispersion[rownames(r$counts)[1]])))
   if (eng == "deseq2") check("DESeq2 transcript run uses effective-length offsets", isTRUE(r$length_offset))
   if (eng == "ebseq") check("EBSeq groups isoforms by their gene's isoform count (GetNg)",
                             identical(unname(r$ngvector), as.integer(pmin(niso[tx_rows], 3))[match(r$kept, tx_id)]))
@@ -1499,8 +1500,7 @@ if (requireNamespace("fgsea", quietly = TRUE)) {
     o <- setwd(x); st <- system2(file.path(R.home("bin"), "Rscript"), "reproduce_gsea.R", stdout = FALSE, stderr = FALSE); r <- utils::read.csv("gsea_reproduced.csv"); setwd(o)
     st == 0 && same(r$pval[match(gs22$table$ID, r$pathway)], gs22$table$pvalue, 1e-8) })
   if (identical(go_release_sets()$t2g$ontology[1] %in% c("BP", "MF", "CC"), TRUE)) check("GSEA runs on the bundled GO release", {
-    ann <- read_table_auto(file.path(root, "data", "example_annotation.tsv.gz")); x <- standardise_de_table(read_table_auto(file.path(root, "data", "example_deseq2_results.tsv.gz")))$data
-    x <- apply_gene_annotation(x, read_gene_annotation(file.path(root, "data", "example_annotation.tsv.gz")))$data
+    x <- apply_gene_annotation(standardise_de_table(plain_raw)$data, ann_map)$data
     r <- run_gsea(x, "GOREL_CC", symbol_map = enrichment_symbol_map(x)); nrow(r$table) > 300 && any(r$table$p.adjust < 0.05) && all(strsplit(r$table$geneID[1], "/")[[1]] %in% x$gene_id) })
 }
 
@@ -1594,7 +1594,7 @@ check("labels sort by the numbers in them and references are guessed", identical
 # ---- gene set methods, custom contrasts, help texts ---------------------------------------------
 # Every method is compared with a direct call of the package it is based on, or with the formula.
 x50 <- standardise_de_table(deseq_raw)$data; bg50 <- enrichment_background(x50); cl50 <- classify_degs(x50, .05, 1, 0); sig50 <- cl50$gene_id[cl50$status != "NS"]; map50 <- enrichment_symbol_map(x50)
-gmt50 <- tempfile(fileext = ".gmt"); isg <- c("IFIT1","IFIT2","IFIT3","MX1","MX2","OAS1","OAS2","OAS3","ISG15","IFI6","IFI27","IFI44","RSAD2","XAF1","IRF7","STAT1","STAT2","ADAR","IFNAR1","JAK1")
+gmt50 <- tempfile(fileext = ".gmt"); isg <- c("GBP1","GBP2","GBP3","GBP4","GBP5","CXCL9","CXCL10","CXCL11","JAK2","STAT1","IRF1","IDO1","CIITA","TAP1","TAP2","PSMB8","PSMB9","SOCS1","CD74","CD274")
 set.seed(3); expr50 <- x50$display_gene[!is.na(x50$padj) & nzchar(x50$display_gene)]
 writeLines(c(paste(c("ISG", "interferon genes", isg), collapse = "\t"), paste(c("RND", "", sample(expr50, 60)), collapse = "\t"), paste(c("RIBO", "ribosome", grep("^RP[LS][0-9]+[AX]?$", unique(expr50), value = TRUE)), collapse = "\t"), "", "BAD line"), gmt50)
 own50 <- read_gmt(gmt50)
@@ -1603,7 +1603,7 @@ check("the catalogue holds 49 gene set databases, each with a label, a group and
   all(vapply(GENE_SET_CATALOGUE, function(d) nzchar(d$label) && nzchar(d$group) && nzchar(d$about) && d$min < d$max, NA)) &&
   all(c("BP", "MF", "CC", "KEGG", "REACTOME", "PANTHER", "BIOCARTA", "HALLMARK", "MSIG_C1", "MSIG_C8", "DO") %in% names(GENE_SET_CATALOGUE)))
 check("a GMT file is read, and written back unchanged", { f <- tempfile(); write_gmt(own50, c(ISG = "interferon genes"), f); b <- read_gmt(f); identical(names(own50), c("ISG", "RND", "RIBO")) && identical(b, own50) && setequal(own50$ISG, isg) })
-check("the default background is the genes with an adjusted p-value", setequal(bg50$ids, x50$gene_id[!is.na(x50$padj)]) && length(bg50$ids) == 17759 && is.null(enrichment_background(x50, "database")$ids) &&
+check("the default background is the genes with an adjusted p-value", setequal(bg50$ids, x50$gene_id[!is.na(x50$padj)]) && length(bg50$ids) == sum(!is.na(deseq_raw$padj)) && is.null(enrichment_background(x50, "database")$ids) &&
   identical(enrichment_background(x50, "custom", custom = c("a", "b", "a"))$ids, c("a", "b")) && grepl("Paste or upload", tryCatch(enrichment_background(x50, "custom"), error = conditionMessage)) &&
   length(enrichment_background(standardise_de_table(filt_raw)$data, "tested", count_ids = paste0("G", 1:9000), filtered = TRUE)$ids) == 9000)
 if (has("clusterProfiler")) check("ORA with an uploaded GMT file is Fisher's exact test against every tested gene", { r <- run_enrichment(sig50, bg50$ids, "CUSTOM", 1, 1, map50, min_size = 2, custom = own50)
@@ -1619,14 +1619,14 @@ if (has("goseq")) check("goseq lowers the weight of long genes, and tiny changes
   p <- function(z, s) z$over_represented_pvalue[z$category == s]; h <- stats::phyper(sum(S$LONG %in% de) - 1, 80, n - 80, length(de), lower.tail = FALSE); p(a, "LONG") > 5 * h && near(p(a, "ANY"), p(q, "ANY"), 1e-3) })
 
 if (has("limma", "edgeR")) {
-  cnt50 <- read_matrix_auto(file.path(root, "data", "example_rsem_gene_counts.tsv.gz"))$matrix; meta50 <- read_sample_metadata(file.path(root, "data", "example_samplesheet.csv")); md50 <- manual_design(meta50, colnames(cnt50), "condition", "mock", "stim", "donor")
+  cnt50 <- cnt_r$matrix; meta50 <- meta_ex; md50 <- manual_design(meta50, colnames(cnt50), "condition", "naive", "IFNg", "donor")
   st50 <- lapply(c(camera = "camera", fry = "fry", mroast = "mroast"), function(m) run_set_test(cnt50, md50, "CUSTOM", m, symbol_map = map50, custom = own50, nrot = 499))
   check("CAMERA, FRY and MROAST equal direct limma calls", { v <- st50$camera$voom; S <- st50$camera$sets; k <- md50$contrast; f <- function(x) x$table$pvalue[match(names(S), x$table$ID)]
     near(f(st50$camera), limma::camera(v, S, md50$design, contrast = k, sort = FALSE)$PValue) && near(f(st50$fry), limma::fry(v, S, md50$design, contrast = k, sort = "none")$PValue) &&
       { set.seed(42); near(f(st50$mroast), limma::mroast(v, S, md50$design, contrast = k, nrot = 499, sort = "none")$PValue) } })
   check("the interferon set is up in every test and ROAST tests one set", { r <- run_set_test(cnt50, md50, "CUSTOM", "roast", symbol_map = map50, custom = own50, roast_set = "ISG", nrot = 499)
     all(vapply(st50, function(x) x$table$Direction[x$table$ID == "ISG"] == "Up" && x$table$p.adjust[x$table$ID == "ISG"] < .05, NA)) && nrow(r$table) == 1 && r$table$Direction == "Up" && r$table$pvalue < .05 })
-  check("groups that are confounded with a covariate are refused", { m <- meta50; m$batch <- m$condition; grepl("confounded", tryCatch(manual_design(m, colnames(cnt50), "condition", "mock", "stim", "batch"), error = conditionMessage)) })
+  check("groups that are confounded with a covariate are refused", { m <- meta50; m$batch <- m$condition; grepl("confounded", tryCatch(manual_design(m, colnames(cnt50), "condition", "naive", "IFNg", "batch"), error = conditionMessage)) })
   check("the exported script repeats the set test", { z <- tempfile(fileext = ".zip"); write_settest_bundle(st50$fry, cnt50, z); o <- tempfile(); safe_unzip(z, o); w <- setwd(o)
     s <- tryCatch(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", "reproduce_gene_set_test.R"), stdout = FALSE, stderr = FALSE), finally = setwd(w)); a <- utils::read.csv(file.path(o, "gene_set_tests.csv")); b <- utils::read.csv(file.path(o, "reproduced.csv"))
     s == 0 && file.exists(file.path(o, "DATABASE.txt")) && near(a$pvalue, b$PValue[match(a$ID, b$X)]) })
@@ -1707,7 +1707,7 @@ if (has("shiny", "DT", "shinyjs", "colourpicker", "shinythemes", "DESeq2")) chec
   }))))
   if (!all(res)) cat("     failed:", names(res)[!res], "\n"); length(res) == 7 && all(res) })
 
-source(file.path(root, "tests", "input_formats_test.R"), local = TRUE)
+for (f in c("input_formats_test.R", "examples_test.R", "regression_test.R")) source(file.path(root, "tests", f), local = TRUE)
 
 # runApp() would otherwise source R/*.R alphabetically before app.R, and
 # annotation_sources.R needs organisms.R first.

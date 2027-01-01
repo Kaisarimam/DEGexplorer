@@ -2,6 +2,7 @@
 # make_example_enrichment.R -- (re)build data/example_enrichment/ from the
 # current official Gene Ontology release (and, for local use only, current KEGG).
 #
+#   Rscript data-raw/make_example_enrichment.R --bundled       # data/go_release, no download
 #   Rscript data-raw/make_example_enrichment.R                 # latest release
 #   Rscript data-raw/make_example_enrichment.R --release 2026-06-19
 #   Rscript data-raw/make_example_enrichment.R --evidence experimental
@@ -15,17 +16,18 @@
 #   GO     go-basic.obo + the human annotation file (GAF), both taken from the
 #          SAME dated Gene Ontology Consortium release. The release date and
 #          the ontology data-version are read from the files themselves and
-#          written to data/example_enrichment/SOURCE.txt.
+#          written to data/example_enrichment/SOURCE.txt. With --bundled, the
+#          release that comes with the app is used (data/go_release).
 #   KEGG   only with --kegg: the KEGG REST API (pathway names, gene-pathway links,
 #          gene symbols), with the KEGG release string recorded alongside. KEGG's
 #          REST API is provided for academic use and KEGG data may not be
 #          redistributed (https://www.kegg.jp/kegg/legal.html), so pathway.all.csv
 #          is NOT shipped with DEGexplorer (it is listed in .gitignore). Build it
-#          locally if you want the KEGG demo table and the KEGG README figure.
+#          locally if you want the KEGG example table and the KEGG README figure.
 #
 # Method
-#   gene set   DEGs of data/example_deseq2_results.tsv.gz with adj. P <= 0.05
-#              and |log2FC| >= 1
+#   gene set   DEGs of data/example_studies/macrophage_IFNg_vs_naive_DESeq2.tsv.gz
+#              with adj. P <= 0.05 and |log2FC| >= 1
 #   universe   every gene of that table with an adjusted p-value
 #   GO sets    direct annotations propagated up the ontology (is_a + part_of by
 #              default), so a gene annotated to a child term also counts for
@@ -38,6 +40,7 @@
 #              -- the test clusterProfiler runs
 #
 # Options
+#   --bundled              use the GO release in data/go_release
 #   --release YYYY-MM-DD   use that archived GO release instead of the current one
 #   --evidence MODE        all | no-iea | experimental
 #   --relations LIST       comma separated; default is_a,part_of. Add
@@ -76,9 +79,10 @@ fetch <- function(urls, dest) {
   stop("Could not download any of:\n  ", paste(urls, collapse = "\n  "))
 }
 
-# ---- 1. the demo study ------------------------------------------------------
+# ---- 1. the example study ------------------------------------------------------
 
-de  <- standardise_de_table(read_table_auto("data/example_deseq2_results.tsv.gz"))$data
+de_file <- "data/example_studies/macrophage_IFNg_vs_naive_DESeq2.tsv.gz"
+de  <- standardise_de_table(read_table_auto(de_file))$data
 n_deg_all <- sum(grepl("^ENSG", de$gene_id) & !is.na(de$padj) & de$padj <= 0.05 &
                    abs(de$log2FoldChange) >= 1)
 # GO and KEGG files identify genes by symbol, so genes without one drop out.
@@ -86,7 +90,7 @@ de  <- de[grepl("^ENSG", de$gene_id) & !is.na(de$display_gene) & !grepl("^ENSG",
 de  <- de[!duplicated(de$display_gene), ]
 uni <- de$display_gene[!is.na(de$padj)]
 sig <- de$display_gene[!is.na(de$padj) & de$padj <= 0.05 & abs(de$log2FoldChange) >= 1]
-message(sprintf("Demo study: %d of %d DEGs carry a gene symbol; %d background genes.",
+message(sprintf("Example study: %d of %d DEGs carry a gene symbol; %d background genes.",
                 length(sig), n_deg_all, length(uni)))
 
 ora <- function(t2g, term_names, min_gs = 10, max_gs = 500) {
@@ -108,6 +112,22 @@ ora <- function(t2g, term_names, min_gs = 10, max_gs = 500) {
 }
 
 # ---- 2. Gene Ontology: ontology + annotations from one release --------------
+
+if (has("--bundled")) {
+  rel <- readLines("data/go_release/VERSION.txt", warn = FALSE)
+  said <- function(key) sub("^[^:]*:\\s*", "", grep(paste0("^", key, ":"), rel, value = TRUE)[1])
+  rd <- function(f) utils::read.delim(file.path("data/go_release", f), quote = "", colClasses = "character")
+  t2n <- rd("term2name.tsv.gz"); t2g <- rd("term2gene.tsv.gz")
+  t2g <- data.frame(term = t2g$go_id, gene = t2g$gene_symbol, stringsAsFactors = FALSE)
+  term_name <- stats::setNames(t2n$name, t2n$go_id)
+  term_ns   <- stats::setNames(c(BP = "biological_process", CC = "cellular_component",
+                                 MF = "molecular_function")[t2n$ontology], t2n$go_id)
+  go_source <- c("  release:              data/go_release, the one that comes with the app",
+                 paste0("  ontology:             ", said("ontology")),
+                 paste0("  annotations:          ", said("annotations")),
+                 paste0("  evidence codes:       ", said("evidence codes")),
+                 paste0("  propagated over:      ", said("propagated over")))
+} else {
 
 base <- if (is.null(release)) "https://current.geneontology.org" else
   paste0("https://release.geneontology.org/", release)
@@ -193,7 +213,7 @@ if (evidence == "experimental") gaf <- gaf[gaf$evidence %in% EXPERIMENTAL, ]
 is_alt <- gaf$go %in% names(go$alt)
 gaf$go[is_alt] <- go$alt[gaf$go[is_alt]]
 gaf <- unique(gaf[gaf$go %in% live$id & gaf$symbol %in% uni, c("symbol", "go")])
-message(sprintf("  %s annotation lines; %s direct gene-term pairs kept for the demo background.",
+message(sprintf("  %s annotation lines; %s direct gene-term pairs kept for the background.",
                 format(n_raw, big.mark = ","), format(nrow(gaf), big.mark = ",")))
 
 message("Propagating annotations to ancestor terms (", paste(relations, collapse = " + "), ") ...")
@@ -203,6 +223,15 @@ t2g <- unique(data.frame(term = unlist(a, use.names = FALSE),
                          gene = rep(gaf$symbol, lengths(a)), stringsAsFactors = FALSE))
 term_name <- stats::setNames(live$name, live$id)
 term_ns   <- stats::setNames(live$namespace, live$id)
+go_source <- c(
+  sprintf("  release requested:    %s", if (is.null(release)) "current" else release),
+  sprintf("  ontology:             go-basic.obo, data-version %s", go$version),
+  sprintf("  annotations:          %s", basename(gaf_file)),
+  sprintf("  annotation file date: %s", gaf_date),
+  sprintf("  annotation go-version:%s", if (is.na(gaf_go_version)) " (not stated in the file)" else paste0(" ", gaf_go_version)),
+  sprintf("  evidence codes:       %s", evidence),
+  sprintf("  propagated over:      %s", paste(relations, collapse = ", ")))
+}
 
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 ns <- c(BP = "biological_process", CC = "cellular_component", MF = "molecular_function")
@@ -259,19 +288,14 @@ writeLines(c(
   sprintf("Built by:               data-raw/make_example_enrichment.R %s", paste(args, collapse = " ")),
   "",
   "Gene Ontology",
-  sprintf("  release requested:    %s", if (is.null(release)) "current" else release),
-  sprintf("  ontology:             go-basic.obo, data-version %s", go$version),
-  sprintf("  annotations:          %s", basename(gaf_file)),
-  sprintf("  annotation file date: %s", gaf_date),
-  sprintf("  annotation go-version:%s", if (is.na(gaf_go_version)) " (not stated in the file)" else paste0(" ", gaf_go_version)),
-  sprintf("  evidence codes:       %s", evidence),
-  sprintf("  propagated over:      %s", paste(relations, collapse = ", ")),
+  go_source,
   "",
   "KEGG",
   sprintf("  %s", kegg_info),
   "",
-  "Demo study",
-  sprintf("  data/example_deseq2_results.tsv.gz: %d DEGs (adj. P <= 0.05, |log2FC| >= 1),", n_deg_all),
+  "Example study",
+  sprintf("  %s:", de_file),
+  sprintf("  %d DEGs (adj. P <= 0.05, |log2FC| >= 1),", n_deg_all),
   sprintf("  of which %d carry a gene symbol; %d background genes. Genes are matched", length(sig), length(uni)),
   "  to annotations by symbol.",
   "", "Tables", paste0("  ", report)),

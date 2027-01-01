@@ -134,27 +134,56 @@ gene_link_table <- function(genes, de = NULL, species = "Homo sapiens",
 }
 
 #' Gene summaries from MyGene.info (https://mygene.info).
-#' Returns a data frame; on any failure returns NULL and sets an attribute
-#' describing what went wrong, so the caller can inform the user.
-fetch_gene_summaries <- function(symbols, species = "human", timeout = 20) {
-  symbols <- unique(symbols[!is.na(symbols) & nzchar(symbols)])
-  if (!length(symbols)) return(NULL)
-  symbols <- head(symbols, 200)
-  out <- tryCatch({
-    q <- paste(symbols, collapse = ",")
-    url <- sprintf("https://mygene.info/v3/query?q=%s&scopes=symbol,ensembl.gene&species=%s&fields=symbol,name,summary,entrezgene,type_of_gene,genomic_pos&size=1",
-                   .url_encode(q), .url_encode(species))
-    res <- .http_get_json(url, timeout)
-    if (is.null(res) || !length(res)) return(NULL)
-    df <- as.data.frame(res, stringsAsFactors = FALSE)
-    keep <- intersect(c("query", "symbol", "name", "summary", "entrezgene", "type_of_gene"),
-                      colnames(df))
-    df <- df[, keep, drop = FALSE]
-    df
-  }, error = function(e) {
-    structure(list(), class = "degx_fetch_error", failure = conditionMessage(e))
+# A POST query returns one result per input with a query key. GET searches
+# return an envelope with a hits field and must be made one symbol at a time.
+.mygene_query <- function(symbols, species, timeout) {
+  if (!HAS_JSONLITE) stop("Live gene summaries require jsonlite.")
+  endpoint <- "https://mygene.info/v3/query"
+  fields <- "symbol,name,summary,entrezgene,type_of_gene"
+  if (HAS_CURL) {
+    h <- curl::new_handle(timeout = timeout, connecttimeout = timeout)
+    curl::handle_setheaders(h, "Content-Type" = "application/json")
+    body <- jsonlite::toJSON(list(q = I(symbols), scopes = "symbol,ensembl.gene",
+                                  species = species, fields = fields, size = 1), auto_unbox = TRUE)
+    curl::handle_setopt(h, postfields = as.character(body))
+    res <- curl::curl_fetch_memory(endpoint, handle = h)
+    if (res$status_code == 200) return(jsonlite::fromJSON(rawToChar(res$content)))
+    # Some networks reject POST. Respect rate limiting, and bound the time
+    # spent on fallback requests when the service is unavailable.
+    if (!res$status_code %in% c(405, 502, 503, 504)) stop("HTTP ", res$status_code)
+  }
+  deadline <- proc.time()[["elapsed"]] + timeout
+  rows <- lapply(symbols, function(symbol) {
+    left <- deadline - proc.time()[["elapsed"]]
+    if (left <= 0) return(NULL)
+    field <- if (grepl("^ENS[A-Z]*G[0-9]+$", symbol)) "ensembl.gene" else "symbol"
+    url <- sprintf("%s?q=%s&species=%s&fields=%s&size=1", endpoint,
+                   .url_encode(paste0(field, ":", symbol)), .url_encode(species), fields)
+    hits <- tryCatch(.http_get_json(url, ceiling(left))$hits, error = function(e) NULL)
+    if (!is.data.frame(hits) || !nrow(hits) || is.null(hits$symbol)) return(NULL)
+    if (field == "symbol" && !identical(toupper(hits$symbol[1]), toupper(symbol))) return(NULL)
+    data.frame(query = symbol, symbol = hits$symbol[1], name = hits$name[1] %||% NA_character_,
+               summary = hits$summary[1] %||% NA_character_)
   })
-  out
+  do.call(rbind, rows)
+}
+
+fetch_gene_summaries <- function(symbols, species = "human", timeout = 20, query = .mygene_query) {
+  symbols <- head(unique(symbols[!is.na(symbols) & nzchar(symbols)]), 200)
+  if (!length(symbols)) return(NULL)
+  tryCatch({
+    df <- query(symbols, species, timeout)
+    if (!is.data.frame(df) || !all(c("query", "symbol") %in% names(df)))
+      stop("No matching gene descriptions were returned.")
+    df <- df[!is.na(df$symbol) & df$query %in% symbols, , drop = FALSE]
+    if (!"summary" %in% names(df)) df$summary <- rep(NA_character_, nrow(df))
+    df <- df[!is.na(df$summary) & nzchar(trimws(df$summary)), , drop = FALSE]
+    if (!nrow(df)) stop("No matching gene descriptions were returned.")
+    df <- df[!duplicated(df$query), intersect(c("query", "symbol", "name", "summary",
+                                                "entrezgene", "type_of_gene"), names(df)), drop = FALSE]
+    attr(df, "missing_queries") <- setdiff(symbols, df$query)
+    df
+  }, error = function(e) structure(list(), class = "degx_fetch_error", failure = conditionMessage(e)))
 }
 
 #' Recent publications for a gene from Europe PMC.
@@ -267,8 +296,8 @@ build_gene_report <- function(genes, de, summaries = NULL, publications = NULL,
     h <- c(h, sprintf('<h3>%d. %s <span style="font-weight:400;color:#8a959f">(%s)</span></h3>',
                       i, .esc(sym[i]), .esc(genes[i])))
     if (have_summaries) {
-      row <- summaries[summaries$symbol == sym[i] |
-                       (!is.na(summaries$query) & summaries$query == genes[i]), , drop = FALSE]
+      matches <- if ("query" %in% names(summaries)) summaries$query %in% c(sym[i], genes[i]) else summaries$symbol %in% sym[i]
+      row <- summaries[matches, , drop = FALSE]
       if (nrow(row)) {
         if ("name" %in% colnames(row) && !is.na(row$name[1]))
           h <- c(h, sprintf('<p><em>%s</em></p>', .esc(row$name[1])))
@@ -282,9 +311,8 @@ build_gene_report <- function(genes, de, summaries = NULL, publications = NULL,
                          unlist(L), .esc(names(L))), collapse = " "),
            '</p>')
 
-    if (!is.null(publications) && !is.null(publications[[sym[i]]])) {
-      pubs <- publications[[sym[i]]]
-      if (is.data.frame(pubs) && nrow(pubs)) {
+    pubs <- publications[[sym[i]]]
+    if (is.data.frame(pubs) && nrow(pubs)) {
         h <- c(h, "<table><tr><th>Publication</th><th>Journal</th><th>Year</th><th>Cited</th></tr>")
         for (j in seq_len(nrow(pubs))) {
           h <- c(h, sprintf('<tr><td><a href="%s" target="_blank" rel="noopener">%s</a><br><span style="color:#8a959f;font-size:.85em">%s</span></td><td>%s</td><td>%s</td><td>%s</td></tr>',
@@ -295,7 +323,6 @@ build_gene_report <- function(genes, de, summaries = NULL, publications = NULL,
                             .esc(if ("citedByCount" %in% colnames(pubs)) pubs$citedByCount[j] else "")))
         }
         h <- c(h, "</table>")
-      }
     } else {
       q <- .url_encode(literature_query(sym[i], context_terms))
       h <- c(h, sprintf('<p style="font-size:.9rem">Literature: <a href="https://pubmed.ncbi.nlm.nih.gov/?term=%s" target="_blank" rel="noopener">PubMed</a> &middot; <a href="https://europepmc.org/search?query=%s" target="_blank" rel="noopener">Europe PMC</a></p>', q, q))
@@ -303,7 +330,7 @@ build_gene_report <- function(genes, de, summaries = NULL, publications = NULL,
   }
 
   if (live_failed) {
-    h <- c(h, sprintf('<div class="note"><strong>Live lookups unavailable.</strong> Gene descriptions and publication lists could not be retrieved (%s). All resource links above remain fully functional.</div>',
+    h <- c(h, sprintf('<div class="note"><strong>Gene descriptions unavailable.</strong> %s</div>',
                       .esc(fetch_error_message(summaries))))
   }
 

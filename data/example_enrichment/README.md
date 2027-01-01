@@ -1,8 +1,10 @@
 # Example enrichment tables
 
-Three tables in the layout the **Enrichment gallery → Import my enrichment
-tables** option reads. Use them as a template for your own files, or import
-them as they are to try the figures.
+Three tables in the layout that **Enrichment gallery → Import my enrichment
+tables** reads. Use them as a template for your own files, or import them as
+they are to try the figures. They hold the GO terms of the genes that change
+in human macrophages after IFN-gamma ([Alasoo et al. 2018](../example_studies/README.md)).
+`SOURCE.txt` records the GO release and the numbers of genes.
 
 | File | Database |
 |---|---|
@@ -40,22 +42,25 @@ cutoff.
 
 ## Where the numbers come from
 
-Everything is computed from this repository's own demo data,
-`data/example_deseq2_results.tsv.gz` (the bundled example): its 202 DEGs at adj. P ≤
-0.05 and |log2FC| ≥ 1, tested against every gene with an adjusted p-value,
-with a one-sided hypergeometric test (gene sets of 10–500 genes, BH
+Everything is computed from
+`data/example_studies/macrophage_IFNg_vs_naive_DESeq2.tsv.gz`: its 2,861 DEGs at
+adj. P ≤ 0.05 and |log2FC| ≥ 1, tested against every gene with an adjusted
+p-value, with a one-sided hypergeometric test (gene sets of 10–500 genes, BH
 adjustment).
 
 **`SOURCE.txt` in this folder states exactly which annotation release the
 tables were built from.** Read it before quoting any number from them.
 
-### Rebuilding from the current official release
+### Rebuilding the tables
 
 ```sh
-Rscript data-raw/make_example_enrichment.R            # run from the repository root
+Rscript data-raw/make_example_enrichment.R --bundled  # with the GO release in data/go_release
+Rscript data-raw/make_example_enrichment.R            # with the current official release
 ```
 
-The script needs an internet connection and base R only. It:
+Run the script from the repository root. It needs base R only. With `--bundled` it
+works offline and gives the tables in this folder. Without it, the script needs an
+internet connection and:
 
 - downloads `go-basic.obo` and the human annotation file (GAF) from the **same
   dated Gene Ontology Consortium release** (`current.geneontology.org`, or an

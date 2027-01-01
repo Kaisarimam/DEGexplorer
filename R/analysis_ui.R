@@ -199,7 +199,8 @@ analysis_tab_ui <- function() {
                   accept = TABLE_FILES),
         helpText("A GTF, uploaded or downloaded, also supplies gene lengths and the transcript-to-gene map; a lengths file takes priority. For transcripts use effective lengths (read automatically from quantification folders)."),
         selectInput("a_example", "Or try an example", choices = DESIGN_EXAMPLES, width = "100%"),
-        actionButton("a_use_example", "Load the example", class = "btn-block"))),
+        actionButton("a_use_example", "Load the example", class = "btn-block"),
+        helpText("Public studies, each loaded with its sample sheet, model and comparisons, and two simulations."))),
     uiOutput("a_counts_note"),
 
     hr(),

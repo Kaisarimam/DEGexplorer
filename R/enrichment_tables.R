@@ -242,8 +242,8 @@ import_enrichment_files <- function(paths, names = basename(paths), hint = "auto
   list(tables = tables[intersect(GALLERY_DATABASES, names(tables))], notes = notes)
 }
 
-#' The demo tables shipped for the import option (data/example_enrichment/).
-#' They are computed from the app's own bundled demo data -- see
+#' The example tables of the import option (data/example_enrichment/).
+#' They are computed from the macrophage example -- see
 #' data-raw/make_example_enrichment.R -- and are ordinary files in the import
 #' layout, so they double as a template for your own.
 example_enrichment_files <- function(dir) {
@@ -276,21 +276,24 @@ KEGG_CLASSES <- c("Metabolism", "Genetic Information Processing",
 
 # KEGG map numbers encode the top-level class for most of the range (00/01 =
 # metabolism, 03 = genetic information processing, 05 = human diseases, ...).
-# The 04xxx block mixes four classes, so those maps are listed explicitly;
-# anything in 04xxx not listed here is an Organismal Systems map.
+# The 04xxx block mixes five classes, so those maps are listed explicitly;
+# anything in 04xxx not listed here is an Organismal Systems map. The result is the
+# same as KEGG's own list (BRITE br08901) for every map of 1 January 2027.
 .KEGG_04_ENVIRONMENTAL <- c(
   "04010", "04011", "04012", "04013", "04014", "04015", "04016", "04020", "04022",
   "04024", "04060", "04061", "04064", "04066", "04068", "04070", "04071", "04072",
   "04075", "04080", "04081", "04082", "04150", "04151", "04152", "04310", "04330",
   "04340", "04341", "04350", "04370", "04371", "04390", "04391", "04392", "04512",
-  "04514", "04630", "04668")
+  "04514", "04517", "04518", "04519", "04630", "04668")
 .KEGG_04_GENETIC <- c("04120", "04122", "04130", "04141")
 .KEGG_04_CELLULAR <- c(
   "04110", "04111", "04112", "04113", "04114", "04115", "04136", "04137", "04138",
-  "04139", "04140", "04142", "04144", "04145", "04146", "04148", "04210", "04214",
+  "04139", "04140", "04142", "04144", "04145", "04146", "04148", "04149", "04156", "04210", "04214",
   "04215", "04216", "04217", "04218", "04510", "04520", "04530", "04540", "04550",
   "04810", "04814", "04820")
 .KEGG_02_CELLULAR <- c("02024", "02025", "02026", "02030", "02040")
+.KEGG_DISEASE <- c("01501", "01502", "01503", "01521", "01522", "01523", "01524",     # drug resistance
+                   "04930", "04931", "04932", "04933", "04934", "04936", "04940", "04950")
 
 #' Top-level KEGG class of a pathway, from its id (hsa04110, map00010, 04110).
 kegg_pathway_class <- function(id) {
@@ -302,12 +305,15 @@ kegg_pathway_class <- function(id) {
   cls[ok & pre == "02"] <- "Environmental Information Processing"
   cls[ok & num %in% .KEGG_02_CELLULAR] <- "Cellular Processes"
   cls[ok & pre == "03"] <- "Genetic Information Processing"
-  cls[ok & num == "03320"] <- "Organismal Systems"          # PPAR signalling
+  cls[ok & num == "00970"] <- "Genetic Information Processing"         # aminoacyl-tRNA biosynthesis
+  cls[ok & num == "03070"] <- "Environmental Information Processing"   # bacterial secretion system
+  cls[ok & num == "03320"] <- "Organismal Systems"                     # PPAR signalling
   cls[ok & pre == "04"] <- "Organismal Systems"
   cls[ok & num %in% .KEGG_04_ENVIRONMENTAL] <- "Environmental Information Processing"
   cls[ok & num %in% .KEGG_04_GENETIC] <- "Genetic Information Processing"
   cls[ok & num %in% .KEGG_04_CELLULAR] <- "Cellular Processes"
-  cls[ok & pre == "05"] <- "Human Diseases"
+  cls[ok & (pre == "05" | num %in% .KEGG_DISEASE)] <- "Human Diseases"
+  cls[ok & num == "05111"] <- "Cellular Processes"                     # Vibrio cholerae biofilm
   cls[ok & pre == "07"] <- "Drug Development"
   cls
 }

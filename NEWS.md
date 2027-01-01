@@ -1,3 +1,45 @@
+# DEGexplorer 1.4.0
+
+## Examples from published studies
+- Human macrophages with IFN-gamma and *Salmonella* (Alasoo et al. 2018), RNA spike-ins of known
+  amounts (Dong et al. 2023) and the mouse mammary gland (Fu et al. 2015) replace the old example.
+  The two simulated examples are still there.
+- They cover a paired design, an interaction, six groups in one model, transcript expression,
+  transcript usage and a second organism. Each one loads with its design filled in.
+- After a run on the spike-ins, the app says how many of the known differences were found, and how
+  many transcripts without a difference were called significant.
+- `data/example_studies/README.md` says how each file was made. `THIRD_PARTY_NOTICES.md` lists the
+  terms of all data that come with the app.
+- The old example was made from an unpublished experiment. Its files and the figures drawn from
+  them were also taken out of the history of this repository, and the archives of versions 1.0.0
+  to 1.3.0 on Zenodo are closed. The code of these versions is unchanged. They start without an
+  example.
+
+## Corrections
+- GSEA after **Reverse the direction** (new in 1.3.0): the fold changes were reversed, but not the
+  test statistic that orders the genes, so the enrichment scores had the wrong sign. If you used
+  both on a table with a test statistic, run GSEA again.
+- GSEA on limma tables that you load orders the genes by limma's t, as the user guide says. Before,
+  it used the p-value with the sign of the fold change.
+- A results table with several comparisons is also split when the comparisons have no gene in
+  common, for example lists of significant genes. Before, they were read as one list.
+- Count tables without a header keep their first sample and their first gene.
+- Count tables with two samples of the same name are refused with a message. Before, the second
+  one was renamed silently.
+- Several comparisons: comparisons whose names begin alike were drawn in one column of the dot
+  plot. Gene symbols from a shared annotation now fill the gaps of every table, and the note says
+  when a comparison returned no result.
+- The gene descriptions in the gene report were missing, because the reply of MyGene.info was not
+  read correctly.
+- KEGG category figure: 23 pathways were in the wrong category, for example type I diabetes mellitus
+  and platinum drug resistance. The categories are now those of KEGG.
+- **Clear everything** also clears the Analysis tab, the gene report and the saved batch-corrected
+  matrices. A gene report disappears when you change the data or settings it was made from.
+- On Macs with Apple silicon, R could change the last digit of a decimal number when an exported
+  script read the saved counts. The scripts now read every number exactly. They need the jsonlite
+  package, which Shiny installs too.
+- The zip file of Several comparisons includes the notes of the run.
+
 # DEGexplorer 1.3.0
 
 ## Files of any program

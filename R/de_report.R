@@ -224,6 +224,41 @@ de_run_record <- function(res, padj_cutoff = 0.05, lfc_cutoff = 1, source = NULL
 
 # ---- reproducible R script -------------------------------------------------------
 
+# Shared by the standalone DE, DTE and DTU scripts. On some platforms the base R
+# decimal parser changes the last bit even for 17-digit round-trip strings.
+.read_replay_input <- function(file, as_matrix = TRUE) {
+  d <- utils::read.delim(file, colClasses = "character", check.names = FALSE,
+                         quote = "", na.strings = NULL, fill = FALSE)
+  if (ncol(d) < 2L || anyDuplicated(d[[1L]]))
+    stop("Expected unique feature IDs and numeric columns in ", file)
+  for (j in seq.int(2L, ncol(d))) {
+    x <- trimws(d[[j]])
+    x[x %in% c("", "NA")] <- NA_character_
+    # Keep the common case of small whole counts inexpensive. Large whole
+    # numbers can also require all 17 digits even without a decimal point.
+    precise <- !is.na(x) & (nchar(x) >= 16L | grepl("[.eE]", x))
+    if (any(!is.na(x) & !grepl("^-?([0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?|Inf|NaN)$", x)))
+      stop("Invalid number in ", file, ", column ", names(d)[j])
+    values <- numeric(length(x))
+    values[!precise] <- as.numeric(x[!precise])
+    if (any(precise)) {
+      text <- paste0("[", paste(x[precise], collapse = ","), "]")
+      values[precise] <- jsonlite::parse_json(text, simplifyVector = TRUE)
+    }
+    d[[j]] <- values
+  }
+  if (!as_matrix) return(d)
+  rownames(d) <- d[[1L]]
+  as.matrix(d[-1L])
+}
+
+.replay_reader_code <- function() c(
+  "# Parse the exported decimal inputs at full precision. Keep feature IDs as text.",
+  "if (!requireNamespace(\"jsonlite\", quietly = TRUE))",
+  "  stop(\"Install jsonlite to replay this run: install.packages('jsonlite')\")",
+  paste("read_input <-", paste(deparse(.read_replay_input), collapse = "\n")),
+  "")
+
 #' A standalone R script that repeats the run from the bundle's files.
 de_reproduce_script <- function(res) {
   cu <- if (is.null(res$spec) && !is.null(res$contrasts)) res$contrasts[is_custom_contrast(res$contrasts), , drop = FALSE] else NULL
@@ -265,7 +300,8 @@ de_reproduce_script <- function(res) {
       paste0("  library(", pkgs, ")"),
       "})",
       "",
-      "counts <- as.matrix(read.delim(\"counts.tsv\", row.names = 1, check.names = FALSE))",
+      .replay_reader_code(),
+      "counts <- read_input(\"counts.tsv\")",
       "sheet <- read.csv(\"samplesheet.csv\", colClasses = \"character\", check.names = FALSE)",
       "contrasts <- read.csv(\"contrasts.csv\", colClasses = \"character\")",
       sprintf("main <- %s", .dq(main)),
@@ -287,7 +323,7 @@ de_reproduce_script <- function(res) {
   if (tx) add("tx2gene <- read.delim(\"tx2gene.tsv\", colClasses = \"character\", check.names = FALSE)")
   if (isTRUE(res$divided)) {
     add("# Divide out read-to-transcript ambiguity (Baldoni et al. 2024); divided counts stay fractional",
-        "od <- read.delim(\"overdispersion.tsv\", colClasses = c(\"character\", \"numeric\"))",
+        "od <- read_input(\"overdispersion.tsv\", as_matrix = FALSE)",
         "o <- od$overdispersion[match(rownames(counts), od$transcript_id)]",
         "o[is.na(o)] <- 1",
         "counts <- counts / pmax(o, 1)")
@@ -313,7 +349,7 @@ de_reproduce_script <- function(res) {
   if (ng_mode == "file") add("ngv <- read.delim(\"ngvector.tsv\", colClasses = c(\"character\", \"integer\"))",
                              "ng <- ngv$Ng[match(rownames(counts), ngv$transcript_id)]; ng[is.na(ng)] <- 1L")
   if (isTRUE(res$length_offset)) {
-    add("lengths <- as.matrix(read.delim(\"lengths.tsv\", row.names = 1, check.names = FALSE))",
+    add("lengths <- read_input(\"lengths.tsv\")",
         "lengths <- lengths[rownames(counts), colnames(counts)]")
   }
   add("", "dir.create(\"reproduced\", showWarnings = FALSE)")

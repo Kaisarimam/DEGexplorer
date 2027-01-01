@@ -8,6 +8,8 @@ DEGexplorer is an R Shiny app for RNA-seq differential expression analysis. You 
 
 <img src="man/figures/app_volcano.png" width="49%" alt="Volcano plot in DEGexplorer, an R Shiny app for RNA-seq"> <img src="man/figures/app_heatmap.png" width="49%" alt="Heatmap of the top differentially expressed genes">
 
+*The example that the app opens with: human macrophages treated with IFN-gamma, compared with untreated cells of the same five donors (data of [Alasoo et al. 2018](https://doi.org/10.1038/s41588-018-0046-7)).*
+
 ## What it does
 
 You can start from raw counts and run DESeq2, limma-voom, edgeR or EBSeq inside the app. Besides comparing two groups, you can test whether an effect differs between groups (an interaction) and follow expression over a time course. Custom contrasts such as `(drugA + drugB)/2 - control` answer questions that involve more than two groups. You can also skip that step and load results from any other program: DESeq2, edgeR, limma, EBSeq, NOISeq, sleuth, Cuffdiff, PyDESeq2, Galaxy, GEO2R, CLC, Partek, a pipeline, or any table with a fold change and a p-value. The [user guide](docs/user-guide.md#results-tables) says which file to take from each program and how to export it.
@@ -53,9 +55,18 @@ Then start it straight from GitHub:
 shiny::runGitHub("DEGexplorer", "Kaisarimam")
 ```
 
-The app opens with an example already loaded (three donors, each with a `mock` and a `stim` sample), so you can click through the tabs before using your own data. The Analysis tab also has two simulated examples, one for interactions and one for time courses.
+The app opens with an example already loaded: macrophages from five donors, each with an untreated sample and one treated with IFN-gamma. So you can click through the tabs before using your own data.
 
-The main example is for demonstration only. It comes from an unpublished experiment. The sample names are invented, and every count was redrawn with added noise, so it shows a realistic interferon response without containing any measured value.
+The **Data** and **Analysis** tabs offer more examples from published studies:
+
+| Example | Study | Shows |
+|---|---|---|
+| Human macrophages, IFN-gamma and *Salmonella* | [Alasoo et al. 2018](https://doi.org/10.1038/s41588-018-0046-7) | a paired design, an interaction, transcript expression and usage |
+| RNA spike-ins in two cell lines | [Dong et al. 2023](https://doi.org/10.1038/s41592-023-02026-3) | how many known differences each method finds |
+| Mouse mammary gland | [Fu et al. 2015](https://doi.org/10.1038/ncb3117) | another organism, six groups in one model |
+| Simulated | | a time course and an interaction, with the answers in the gene names |
+
+Please cite the study when you show its data. [This page](data/example_studies/README.md) says how each file was made.
 
 ## Install it properly
 
@@ -77,7 +88,7 @@ To start the app, open R in the `DEGexplorer` folder and run:
 shiny::runApp()
 ```
 
-R 4.2 or newer is recommended. Version 1.3.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
+R 4.2 or newer is recommended. Version 1.4.0 was tested with R 4.6.2 and Bioconductor 3.23, and `renv.lock` lists the exact package versions. To install those same versions, run `renv::restore(lockfile = "renv.lock")`.
 
 If a package for one of the analysis methods is missing, the **Analysis** tab shows the command that installs it.
 
@@ -150,7 +161,7 @@ If something breaks or isn't clear, please [open an issue](https://github.com/Ka
 
 If DEGexplorer helped with your work, please cite it:
 
-> Imam, M. K. (2026). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.3.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24370298
+> Imam, M. K. (2027). *DEGexplorer: an interactive workbench for RNA-seq differential expression, transcript expression and transcript usage* (version 1.4.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24370298
 
 That DOI always leads to the latest version. Each release also has its own DOI on the same Zenodo page, for when you need to point to the exact version you used. The **Cite this repository** button on GitHub gives the same reference in APA and BibTeX.
 
@@ -160,4 +171,4 @@ Please also cite the methods and databases behind your results, such as DESeq2, 
 
 DEGexplorer was written by Md Kaisar Imam ([ORCID 0009-0002-2543-5513](https://orcid.org/0009-0002-2543-5513)) at the CSIR-Institute of Genomics and Integrative Biology, New Delhi.
 
-The code is released under the [MIT licence](LICENSE). The Gene Ontology data included with it are © Gene Ontology Consortium and are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). No other gene set database is included. The app fetches them when you use them, under their own terms: [KEGG](https://www.kegg.jp/kegg/legal.html) is free for academic use, [MSigDB](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp) is mostly under CC BY 4.0 with extra terms for its KEGG and BioCarta sets, the Enrichr libraries are free for non-profit use, and STRING is under CC BY 4.0.
+The code is released under the [MIT licence](LICENSE). The example studies and the Gene Ontology data included with it have their own terms, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No other gene set database is included. The app fetches them when you use them, under their own terms: [KEGG](https://www.kegg.jp/kegg/legal.html) is free for academic use, [MSigDB](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp) is mostly under CC BY 4.0 with extra terms for its KEGG and BioCarta sets, the Enrichr libraries are free for non-profit use, and STRING is under CC BY 4.0.

@@ -432,6 +432,19 @@ make_spia_barplot <- function(x, top_n = 15, cutoff = 0.05, style = default_styl
 
 # ---- several comparisons -----------------------------------------------------------------------------
 
+# display_gene falls back to the ID for unannotated rows. Fill only those
+# rows, preserving symbols supplied with each individual comparison.
+comparison_symbols <- function(d, shared) {
+  sm <- enrichment_symbol_map(d)
+  if (is.null(shared)) return(sm)
+  fallback <- shared[names(sm)]
+  blank <- is.na(sm) | trimws(sm) %in% c("", "-", "NA") | sm == names(sm)
+  use <- blank & !is.na(fallback) & !trimws(fallback) %in% c("", "-", "NA") &
+    fallback != names(sm)
+  sm[use] <- fallback[use]
+  sm
+}
+
 #' ORA or GSEA on every results table of a list.
 #' @param tables named list of standard results tables (one per comparison)
 run_compare <- function(tables, database, method = "ora", padj = 0.05, lfc = 1, basemean = 0, split = TRUE, universe = NULL, rank_by = "auto", min_size = 10, max_size = 500,
@@ -440,7 +453,7 @@ run_compare <- function(tables, database, method = "ora", padj = 0.05, lfc = 1, 
   out <- list(); notes <- character(0); genes <- list(); version <- NULL; i <- 0
   for (n in names(tables)) {
     i <- i + 1; if (is.function(progress)) progress((i - 1) / length(tables), n)
-    d <- tables[[n]]; sm <- enrichment_symbol_map(d); if (all(is.na(sm)) && !is.null(symbol_map)) sm <- symbol_map
+    d <- tables[[n]]; sm <- comparison_symbols(d, symbol_map)
     c1 <- classify_degs(d, padj, lfc, basemean)
     sg <- list(Up = enrichment_ids(d, c1$gene_id[c1$status == "Up"]), Down = enrichment_ids(d, c1$gene_id[c1$status == "Down"]))
     genes[[n]] <- sg
@@ -464,7 +477,9 @@ run_compare <- function(tables, database, method = "ora", padj = 0.05, lfc = 1, 
     }
   }
   if (!length(out)) stop(paste(c("Nothing could be tested.", notes), collapse = " "))
-  tab <- do.call(rbind, out); tab$Comparison <- factor(tab$Comparison, levels = names(tables)); rownames(tab) <- NULL
+  tab <- do.call(rbind, out)
+  tab$Comparison <- droplevels(factor(tab$Comparison, levels = names(tables)))
+  rownames(tab) <- NULL
   list(table = tab, genes = genes, method = method, database = database, version = version, notes = notes, tables = tables,
        settings = list(padj = padj, lfc = lfc, basemean = basemean, split = split, rank_by = rank_by, min_size = min_size, max_size = max_size, p_adjust = p_adjust, seed = seed))
 }
@@ -475,7 +490,7 @@ make_compare_dotplot <- function(x, top_n = 5, cutoff = 0.05, style = default_st
   s <- s[order(s$p.adjust), ]; k <- paste(s$Comparison, s$Direction); r <- stats::ave(seq_along(k), k, FUN = seq_along)
   ids <- unique(s$ID[r <= top_n]); d <- t[t$ID %in% ids & t$p.adjust <= cutoff, ]
   lab <- stats::setNames(.unique_labels(.trunc_label(d$Description[match(ids, d$ID)], 55)), ids); d$label <- factor(lab[d$ID], levels = rev(lab))
-  cmp <- levels(d$Comparison); d$Comparison <- factor(.trunc_label(as.character(d$Comparison), 28), levels = unique(.trunc_label(cmp, 28)))
+  cmp <- levels(d$Comparison); d$Comparison <- factor(d$Comparison, levels = cmp, labels = .comparison_labels(cmp))
   if (x$method == "gsea") {
     lim <- max(abs(d$NES)); p <- ggplot2::ggplot(d, ggplot2::aes(Comparison, label, colour = NES, size = -log10(p.adjust))) + ggplot2::geom_point() +
       ggplot2::scale_colour_gradient2(low = "#2166AC", mid = "#F7F7F7", high = "#B2182B", limits = c(-lim, lim)) + ggplot2::scale_size_continuous(range = c(2, 7), name = expression(-log[10] ~ "adj. P"))
@@ -495,7 +510,7 @@ make_compare_dotplot <- function(x, top_n = 5, cutoff = 0.05, style = default_st
 make_upset_plot <- function(sets, max_columns = 25, min_genes = 1, style = default_style(), title = NULL, xlab = NULL, ylab = NULL, what = "genes") {
   sets <- lapply(sets, unique); sets <- sets[lengths(sets) > 0]
   if (length(sets) < 2) stop("At least two lists with genes are needed for an UpSet plot.")
-  sets <- utils::head(sets, 15); st <- resolve_style(style); names(sets) <- .unique_labels(.trunc_label(names(sets), 50))
+  sets <- utils::head(sets, 15); st <- resolve_style(style); nm <- .trunc_label(names(sets), 50); names(sets) <- if (anyDuplicated(nm)) .unique_labels(.comparison_labels(names(sets), 40)) else nm
   g <- unique(unlist(sets, use.names = FALSE)); m <- vapply(sets, function(s) g %in% s, logical(length(g))); if (is.null(dim(m))) m <- matrix(m, nrow = 1, dimnames = list(NULL, names(sets)))
   k <- apply(m, 1, function(r) paste(which(r), collapse = ",")); n <- sort(table(k), decreasing = TRUE); n <- utils::head(n[n >= min_genes], max_columns)
   if (!length(n)) stop("No combination has that many genes.")

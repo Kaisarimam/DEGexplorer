@@ -1,0 +1,13 @@
+sample,cell_type,stage,group,gsm
+luminal_virgin_1,luminal,virgin,luminal_virgin,GSM1480291
+luminal_virgin_2,luminal,virgin,luminal_virgin,GSM1480292
+luminal_pregnant_1,luminal,pregnant,luminal_pregnant,GSM1480293
+luminal_pregnant_2,luminal,pregnant,luminal_pregnant,GSM1480294
+luminal_lactating_1,luminal,lactating,luminal_lactating,GSM1480295
+luminal_lactating_2,luminal,lactating,luminal_lactating,GSM1480296
+basal_virgin_1,basal,virgin,basal_virgin,GSM1480297
+basal_virgin_2,basal,virgin,basal_virgin,GSM1480298
+basal_pregnant_1,basal,pregnant,basal_pregnant,GSM1480299
+basal_pregnant_2,basal,pregnant,basal_pregnant,GSM1480300
+basal_lactating_1,basal,lactating,basal_lactating,GSM1480301
+basal_lactating_2,basal,lactating,basal_lactating,GSM1480302

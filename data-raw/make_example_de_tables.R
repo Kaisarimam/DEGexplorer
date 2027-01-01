@@ -1,70 +1,66 @@
 # =============================================================================
-# make_example_de_tables.R -- rebuild the bundled example result tables from the
-# bundled example counts (data/example_rsem_gene_counts.tsv.gz, its gene lengths
-# and data/example_samplesheet.csv). Run from the repository root:
+# make_example_de_tables.R -- the results tables of the Data tab's examples, made
+# from the count tables in data/example_studies/. Run from the repository root:
 #
-#   Rscript data-raw/make_example_de_tables.R
+#   Rscript data-raw/make_example_de_tables.R gencode.v29.annotation.gtf.gz
 #
-# Writes, for the comparison stim vs mock with donor as a covariate:
-#   data/example_deseq2_results.tsv.gz         DESeq2 (Wald, ashr-shrunken fold changes,
-#                                              gene-length offsets), annotated
-#   data/example_limma_results.tsv.gz          limma-voom, annotated
-#   data/example_limma_results_plain.tsv.gz    limma-voom, results only (no symbols)
-#   data/example_limma_results_filtered.tsv.gz limma-voom, DEGs only (adj. P <= 0.05, |logFC| >= 1)
-#   data/example_vst.tsv.gz                    DESeq2 VST matrix (blind)
-# Genes are kept with at least 10 counts in at least one sample.
-# The annotation columns come from data/example_annotation.tsv.gz (Ensembl GTF fields).
+# The GTF comes with the macrophage data (see make_example_studies.R) and gives
+# the biotypes and positions. Writes to data/example_studies/:
+#   macrophage_IFNg_vs_naive_DESeq2.tsv.gz  DESeq2 (Wald test, ashr-shrunken fold changes,
+#                                           gene-length offsets), donor as covariate
+#   macrophage_IFNg_vs_naive_limma.tsv.gz   limma-voom, the same model
+#   macrophage_IFNg_vs_naive_vst.tsv.gz     DESeq2's VST of the same 10 samples (blind)
+#   mouse_luminal_lactating_vs_pregnant_edgeR.tsv.gz   edgeR quasi-likelihood test
+# The app makes the other two limma layouts (no symbols, significant genes only)
+# from the limma table when they are chosen.
 # =============================================================================
-suppressMessages({
-  for (f in c("utils_io.R", "input_formats.R", "utils_normalise.R", "organisms.R", "transcripts.R", "de_analysis.R", "dtu.R"))
-    source(file.path("R", f))
-  library(DESeq2)
-})
-cnt  <- read_matrix_auto("data/example_rsem_gene_counts.tsv.gz")
-len  <- read_matrix_auto("data/example_rsem_gene_lengths.tsv.gz")$matrix
-meta <- read.csv("data/example_samplesheet.csv", colClasses = "character")
-ann  <- read.delim(gzfile("data/example_annotation.tsv.gz"), check.names = FALSE, colClasses = "character")
+suppressMessages({ invisible(source("app.R")); attach(dex); library(DESeq2) })
+dir <- "data/example_studies"; f <- function(x) file.path(dir, x)
+gtf <- commandArgs(TRUE)[1]; stopifnot(!is.na(gtf), file.exists(gtf))
+if (!requireNamespace("ashr", quietly = TRUE)) stop("Install ashr first: the fold changes are shrunken with it.")
 
-ss <- design_scaffold(colnames(cnt$matrix))
-for (v in c("condition", "donor")) ss[[v]] <- meta[[v]][match(ss$sample, meta$sample)]
-types <- list(condition = "factor", donor = "factor")
-cons <- data.frame(id = "condition_stim_vs_mock", variable = "condition",
-                   reference = "mock", target = "stim", stringsAsFactors = FALSE)
-shrink <- if (requireNamespace("ashr", quietly = TRUE)) "ashr" else {
-  message("ashr is not installed: using normal shrinkage"); "normal" }
-opts <- modifyList(recommended_options(), list(shrink = shrink))
-
-ds <- run_de_analysis(cnt$matrix, ss, ss$sample, "condition", "donor", types, cons, "deseq2",
-                      opts, lengths = len)
-lm <- run_de_analysis(cnt$matrix, ss, ss$sample, "condition", "donor", types, cons, "limma",
-                      modifyList(opts, list(length_offset = FALSE)))
-
-annotate <- function(df) {
-  a <- ann[match(df$gene_id, ann$gene_id), setdiff(colnames(ann), "gene_id"), drop = FALSE]
-  # genes missing from the annotation file take the counts file's symbol, if it has a real one
-  miss <- is.na(a$gene_name) | a$gene_name %in% c("", "NA")
-  nm <- cnt$annotation$gene_name[match(df$gene_id[miss], cnt$annotation$gene_id)]
-  nm[!is.na(nm) & nm == df$gene_id[miss]] <- NA
-  a$gene_name[miss] <- nm
-  cbind(df, a)
+write_gz <- function(df, name) {
+  num <- vapply(df, is.numeric, NA); df[num] <- lapply(df[num], signif, 6)
+  con <- gzfile(f(name), "wb", compression = 9); on.exit(close(con))
+  utils::write.table(df, con, sep = "\t", quote = FALSE, row.names = FALSE, na = "NA")
 }
-write_gz <- function(df, f) {
-  con <- gzfile(f, "w"); on.exit(close(con))
-  write.table(df, con, sep = "\t", quote = FALSE, row.names = FALSE, na = "NA")
-}
+count <- function(name, d, lfc, p) cat(sprintf("%s: %d genes in the table, %d up and %d down (adjusted p <= 0.05, |log2 FC| >= 1)\n",
+  name, nrow(d), sum(p <= .05 & lfc >= 1, na.rm = TRUE), sum(p <= .05 & lfc <= -1, na.rm = TRUE)))
+contrast <- function(variable, target, reference) data.frame(id = contrast_id(variable, target, reference), variable = variable,
+                                                             reference = reference, target = target, stringsAsFactors = FALSE)
+
+# ---- macrophages: IFN-gamma against naive, 5 donors ------------------------------------------
+
+cnt <- read_matrix_auto(f("macrophage_gene_counts.tsv.gz")); len <- read_matrix_auto(f("macrophage_gene_lengths.tsv.gz"))$matrix
+sheet <- read.csv(f("macrophage_samples.csv"), colClasses = "character")
+sheet <- sheet[sheet$condition %in% c("naive", "IFNg"), c("sample", "donor", "condition")]
+types <- list(donor = "factor", condition = "factor"); cn <- contrast("condition", "IFNg", "naive")
+opts <- recommended_options()
+run <- function(engine, o) run_de_analysis(cnt$matrix[, sheet$sample], sheet, sheet$sample, "condition", "donor", types, cn, engine, o, lengths = len[, sheet$sample])
+ds <- run("deseq2", opts); lm <- run("limma", modifyList(opts, list(length_offset = FALSE)))
+
+ann <- read_gtf_annotation(gtf); ann$gene_id <- sub("[.][0-9]+", "", ann$gene_id)
+names(ann)[names(ann) == "gene_type"] <- "gene_biotype"
+annotate <- function(d) cbind(d, ann[match(d$gene_id, ann$gene_id), c("gene_name", "gene_biotype", "chromosome", "start", "end")])
+
 d <- ds$results[[1]]; d <- d[order(d$gene_id), ]
-write_gz(annotate(d[, c("gene_id", "baseMean", "log2FoldChange", "lfcSE", "pvalue", "padj")]),
-         "data/example_deseq2_results.tsv.gz")
+write_gz(annotate(d[, c("gene_id", "baseMean", "log2FoldChange", "lfcSE", "stat", "pvalue", "padj")]), "macrophage_IFNg_vs_naive_DESeq2.tsv.gz")
+count("DESeq2", d, d$log2FoldChange, d$padj)
 l <- lm$results[[1]]; l <- l[order(l$gene_id), ]
-lt <- data.frame(gene_id = l$gene_id, logFC = l$log2FoldChange, AveExpr = l$AveExpr, t = l$stat,
-                 P.Value = l$pvalue, adj.P.Val = l$padj, B = l$B)
-write_gz(annotate(lt), "data/example_limma_results.tsv.gz")
-write_gz(lt, "data/example_limma_results_plain.tsv.gz")
-write_gz(lt[lt$adj.P.Val <= 0.05 & abs(lt$logFC) >= 1, ], "data/example_limma_results_filtered.tsv.gz")
-v <- ds$transformed[order(rownames(ds$transformed)), ]
-write_gz(data.frame(gene_id = rownames(v), v, check.names = FALSE), "data/example_vst.tsv.gz")
+write_gz(annotate(data.frame(gene_id = l$gene_id, logFC = l$log2FoldChange, AveExpr = l$AveExpr, t = l$stat, P.Value = l$pvalue,
+                             adj.P.Val = l$padj, B = l$B)), "macrophage_IFNg_vs_naive_limma.tsv.gz")
+count("limma", l, l$log2FoldChange, l$padj)
+v <- ds$transformed[order(rownames(ds$transformed)), sheet$sample]
+write_gz(data.frame(gene_id = rownames(v), round(v, 3), check.names = FALSE), "macrophage_IFNg_vs_naive_vst.tsv.gz")
 
-deg <- function(lfc, p) c(up = sum(p <= .05 & lfc >= 1, na.rm = TRUE), down = sum(p <= .05 & lfc <= -1, na.rm = TRUE))
-cat(sprintf("DESeq2 (%s): %d genes tested; DEGs up %d / down %d\n", shrink, nrow(d),
-            deg(d$log2FoldChange, d$padj)[1], deg(d$log2FoldChange, d$padj)[2]))
-cat(sprintf("limma-voom: DEGs up %d / down %d\n", deg(lt$logFC, lt$adj.P.Val)[1], deg(lt$logFC, lt$adj.P.Val)[2]))
+# ---- mouse mammary gland: luminal cells, lactation against pregnancy --------------------------
+
+cnt <- read_matrix_auto(f("mouse_gene_counts.tsv.gz")); sheet <- read.csv(f("mouse_samples.csv"), colClasses = "character")
+m <- run_de_analysis(cnt$matrix, sheet[c("sample", "group")], sheet$sample, "group", character(0), list(group = "factor"),
+                     contrast("group", "luminal_lactating", "luminal_pregnant"), "edger", de_default_options())
+e <- m$results[[1]]; e <- e[order(e$pvalue), ]
+sy <- cnt$annotation$gene_name[match(e$gene_id, cnt$annotation$gene_id)]
+write_gz(data.frame(gene_id = e$gene_id, gene_name = sy, logFC = e$log2FoldChange, logCPM = e$logCPM, F = e$stat, PValue = e$pvalue, FDR = e$padj),
+         "mouse_luminal_lactating_vs_pregnant_edgeR.tsv.gz")
+count("edgeR", e, e$log2FoldChange, e$padj)
+print(data.frame(file = list.files(dir), kB = round(file.size(list.files(dir, full.names = TRUE)) / 1000)), row.names = FALSE)
