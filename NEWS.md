@@ -31,6 +31,8 @@
   when a comparison returned no result.
 - The gene descriptions in the gene report were missing, because the reply of MyGene.info was not
   read correctly.
+- KEGG category figure: 23 pathways were in the wrong category, for example type I diabetes mellitus
+  and platinum drug resistance. The categories are now those of KEGG.
 - **Clear everything** also clears the Analysis tab, the gene report and the saved batch-corrected
   matrices. A gene report disappears when you change the data or settings it was made from.
 - On Macs with Apple silicon, R could change the last digit of a decimal number when an exported

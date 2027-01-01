@@ -61,6 +61,12 @@ local({
     length(l) == 3 && identical(gsub("\n", "", l), n) && nlevels(ggplot2::ggplot_build(p)$plot$data$Comparison) == 3 && identical(gsub("\n", "", long), c(n, strrep("x", 60), "a b")) &&
       max(nchar(unlist(strsplit(long, "\n")))) <= 26 && inherits(u, "gtable") })
 
+  # ---- KEGG categories (1.4.0: 23 pathways were in the wrong one)
+  check("KEGG pathways are in KEGG's own categories", {
+    k <- list("Human Diseases" = c("hsa04940", "hsa04930", "hsa04931", "hsa01524", "hsa05200"), "Cellular Processes" = c("map05111", "sce04149", "hsa04156", "hsa04110"), "Organismal Systems" = c("hsa04910", "hsa04612", "hsa03320"),
+              "Environmental Information Processing" = c("map03070", "hsa04517", "hsa04518", "hsa04060"), "Genetic Information Processing" = c("hsa00970", "hsa03010"), "Metabolism" = c("hsa00010", "hsa01100"))
+    all(vapply(names(k), function(n) all(app$kegg_pathway_class(k[[n]]) == n), NA)) })
+
   # ---- gene descriptions (1.4.0: the reply of MyGene.info was not understood)
   reply <- function(...) data.frame(query = c("B", "A", "X"), symbol = c("B", "A", NA), summary = c("summary B", "summary A", NA))
   s <- app$fetch_gene_summaries(c("A", "B", "X"), query = reply)
