@@ -10,10 +10,10 @@
   many transcripts without a difference were called significant.
 - `data/example_studies/README.md` says how each file was made. `THIRD_PARTY_NOTICES.md` lists the
   terms of all data that come with the app.
-- The old example was made from an unpublished experiment. Its files and the figures drawn from
-  them were also taken out of the history of this repository, and the archives of versions 1.0.0
-  to 1.3.0 on Zenodo are closed. The code of these versions is unchanged. They start without an
-  example.
+- The old example was made from an unpublished experiment and has been withdrawn. Its files and
+  the figures drawn from them were taken out of the branches of this repository, back to the
+  first commit, and the archives of versions 1.0.0 to 1.3.0 on Zenodo are closed. The code of
+  these versions is unchanged. Without the files, they start with an empty Data tab.
 
 ## Corrections
 - GSEA after **Reverse the direction** (new in 1.3.0): the fold changes were reversed, but not the
